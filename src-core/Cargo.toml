@@ -1,0 +1,18 @@
+[package]
+name = "novelforge-core"
+version = "0.1.0"
+edition = "2021"
+description = "NovelForge 核心引擎：高性能小说章节检测、批量格式化、查找替换、合订本与智能拆章库"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+encoding_rs = "0.8"
+hex = "0.4"
+rayon = "1"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+similar = "2"
+tempfile = "3"
+thiserror = "2"

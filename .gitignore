@@ -1,0 +1,25 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+target/
+src-tauri/target/
+
+# Local binaries & runtime data
+NovelForge.exe
+novelforge_presets.json
+.novelforge_webview/
+NovelForge_Data/
+Microsoft/
+portable
+portable.flag
+portable.txt
+
+# Local machine helper scripts
+setup_and_build.ps1
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/

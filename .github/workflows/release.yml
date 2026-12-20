@@ -1,0 +1,55 @@
+name: Release Windows Build
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build Tauri NSIS installer
+        run: npm run tauri build
+
+      - name: Package portable ZIP
+        shell: pwsh
+        run: |
+          $tag = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME } else { "dev" }
+          $pkgDir = Join-Path $env:RUNNER_TEMP "NovelForge_portable"
+          New-Item -ItemType Directory -Force -Path $pkgDir | Out-Null
+          Copy-Item "target\release\novelforge-app.exe" (Join-Path $pkgDir "NovelForge.exe") -Force
+          New-Item -ItemType File -Force -Path (Join-Path $pkgDir "portable") | Out-Null
+          $zipPath = "target\release\NovelForge_${tag}_windows_x64_portable.zip"
+          Compress-Archive -Path "$pkgDir\*" -DestinationPath $zipPath -Force
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            target/release/bundle/nsis/*-setup.exe
+            target/release/NovelForge_*_windows_x64_portable.zip

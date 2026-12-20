@@ -1,0 +1,19 @@
+[package]
+name = "novelforge-app"
+version = "0.1.0"
+edition = "2021"
+description = "NovelForge 小说工坊桌面应用 (Tauri v2)"
+
+[lib]
+name = "novelforge_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+novelforge-core = { path = "../src-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
