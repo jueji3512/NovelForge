@@ -13,6 +13,7 @@ import type {
   ConvertOptions,
   ConvertPreview,
   DiffPreview,
+  DiffPreviewPage,
   FileTextWindow,
   FormatOptions,
   MergeOptions,
@@ -69,6 +70,9 @@ export const api = {
 
   previewDiff: (path: string, mode: ScanMode, options: FormatOptions) =>
     invoke<DiffPreview>("cmd_preview_diff", { path, mode, options }),
+
+  previewDiffPage: (path: string, mode: ScanMode, options: FormatOptions, page: number, pageSize: number) =>
+    invoke<DiffPreviewPage>("cmd_preview_diff_page", { path, mode, options, page, pageSize }),
 
   readFileText: (path: string) => invoke<[string, string]>("cmd_read_file_text", { path }),
 

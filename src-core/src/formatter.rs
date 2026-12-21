@@ -1,14 +1,16 @@
 use crate::encoding::{decode_bytes, encode_text};
 use crate::models::{
-    DiffLine, DiffPreview, FormatOptions, HeadingPolicy, IndentStyle, Issue, LineEnding, ScanMode,
+    DiffHunk, DiffLine, DiffPreview, DiffPreviewPage, FormatOptions, HeadingPolicy, IndentStyle,
+    Issue, LineEnding, ScanMode,
 };
 use crate::parser::inspect_chapter;
 use crate::splitter::DEFAULT_SPLIT_PATTERN;
 use regex::Regex;
 use similar::{ChangeTag, TextDiff};
 use std::fs;
-use std::path::Path;
-use std::sync::OnceLock;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
+use std::time::UNIX_EPOCH;
 
 fn heading_parts_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
@@ -346,4 +348,369 @@ pub fn preview_chapter_diff(
         options,
     );
     Ok(build_text_diff(path, &decoded.text, &new_text, max_lines))
+}
+
+struct CachedDiffDoc {
+    cache_key: String,
+    path: PathBuf,
+    file_name: String,
+    changed: bool,
+    total_additions: usize,
+    total_deletions: usize,
+    hunks: Vec<DiffHunk>,
+}
+
+fn diff_cache() -> &'static Mutex<Option<CachedDiffDoc>> {
+    static CACHE: OnceLock<Mutex<Option<CachedDiffDoc>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(None))
+}
+
+pub fn clear_diff_preview_cache() {
+    if let Ok(mut guard) = diff_cache().lock() {
+        *guard = None;
+    }
+}
+
+fn split_norm_lines(text: &str) -> Vec<&str> {
+    if text.is_empty() {
+        return Vec::new();
+    }
+    text.split('\n')
+        .map(|l| l.strip_suffix('\r').unwrap_or(l))
+        .collect()
+}
+
+/// 全量分块 Diff：线性跳过相同行，对差异区域按局部窗口跑 LCS，兼顾全量精度与大文件速度
+fn collect_chunked_diff_ops(old_lines: &[&str], new_lines: &[&str]) -> Vec<DiffLine> {
+    const CHUNK_OLD: usize = 600;
+    const CHUNK_NEW: usize = 900;
+    const SMALL_LIMIT: usize = 1200;
+
+    let mut all_ops: Vec<DiffLine> = Vec::new();
+    let mut oi: usize = 0;
+    let mut ni: usize = 0;
+    let old_len = old_lines.len();
+    let new_len = new_lines.len();
+
+    while oi < old_len || ni < new_len {
+        while oi < old_len && ni < new_len && old_lines[oi] == new_lines[ni] {
+            all_ops.push(DiffLine {
+                tag: "equal".to_string(),
+                old_line: Some(oi + 1),
+                new_line: Some(ni + 1),
+                content: old_lines[oi].to_string(),
+            });
+            oi += 1;
+            ni += 1;
+        }
+        if oi >= old_len && ni >= new_len {
+            break;
+        }
+        if oi >= old_len {
+            while ni < new_len {
+                all_ops.push(DiffLine {
+                    tag: "insert".to_string(),
+                    old_line: None,
+                    new_line: Some(ni + 1),
+                    content: new_lines[ni].to_string(),
+                });
+                ni += 1;
+            }
+            break;
+        }
+        if ni >= new_len {
+            while oi < old_len {
+                all_ops.push(DiffLine {
+                    tag: "delete".to_string(),
+                    old_line: Some(oi + 1),
+                    new_line: None,
+                    content: old_lines[oi].to_string(),
+                });
+                oi += 1;
+            }
+            break;
+        }
+
+        let rem_old = old_len - oi;
+        let rem_new = new_len - ni;
+        let is_last = rem_old <= SMALL_LIMIT && rem_new <= SMALL_LIMIT;
+        let o_end = if is_last {
+            old_len
+        } else {
+            (oi + CHUNK_OLD).min(old_len)
+        };
+        let n_end = if is_last {
+            new_len
+        } else {
+            (ni + CHUNK_NEW).min(new_len)
+        };
+
+        let mut old_chunk = old_lines[oi..o_end].join("\n");
+        old_chunk.push('\n');
+        let mut new_chunk = new_lines[ni..n_end].join("\n");
+        new_chunk.push('\n');
+
+        let diff = TextDiff::from_lines(&old_chunk, &new_chunk);
+        let changes: Vec<_> = diff.iter_all_changes().collect();
+
+        let stop_at = if !is_last && changes.len() > 8 {
+            let half = changes.len() / 2;
+            changes
+                .iter()
+                .enumerate()
+                .skip(half)
+                .rev()
+                .find(|(_, c)| c.tag() == ChangeTag::Equal)
+                .map(|(idx, _)| idx + 1)
+                .unwrap_or(changes.len())
+        } else {
+            changes.len()
+        };
+
+        let mut consumed_old = 0usize;
+        let mut consumed_new = 0usize;
+        for change in &changes[..stop_at] {
+            let content = change.value().trim_end_matches('\n').to_string();
+            match change.tag() {
+                ChangeTag::Equal => {
+                    all_ops.push(DiffLine {
+                        tag: "equal".to_string(),
+                        old_line: Some(oi + consumed_old + 1),
+                        new_line: Some(ni + consumed_new + 1),
+                        content,
+                    });
+                    consumed_old += 1;
+                    consumed_new += 1;
+                }
+                ChangeTag::Delete => {
+                    all_ops.push(DiffLine {
+                        tag: "delete".to_string(),
+                        old_line: Some(oi + consumed_old + 1),
+                        new_line: None,
+                        content,
+                    });
+                    consumed_old += 1;
+                }
+                ChangeTag::Insert => {
+                    all_ops.push(DiffLine {
+                        tag: "insert".to_string(),
+                        old_line: None,
+                        new_line: Some(ni + consumed_new + 1),
+                        content,
+                    });
+                    consumed_new += 1;
+                }
+            }
+        }
+
+        if consumed_old == 0 && consumed_new == 0 {
+            all_ops.push(DiffLine {
+                tag: "delete".to_string(),
+                old_line: Some(oi + 1),
+                new_line: None,
+                content: old_lines[oi].to_string(),
+            });
+            all_ops.push(DiffLine {
+                tag: "insert".to_string(),
+                old_line: None,
+                new_line: Some(ni + 1),
+                content: new_lines[ni].to_string(),
+            });
+            oi += 1;
+            ni += 1;
+        } else {
+            oi += consumed_old;
+            ni += consumed_new;
+        }
+    }
+
+    all_ops
+}
+
+fn extract_diff_hunks(all_ops: &[DiffLine], context: usize) -> (Vec<DiffHunk>, usize, usize) {
+    let len = all_ops.len();
+    let mut ranges: Vec<(usize, usize)> = Vec::new();
+    let mut i = 0usize;
+    while i < len {
+        if all_ops[i].tag == "equal" {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < len && all_ops[i].tag != "equal" {
+            i += 1;
+        }
+        let end = i - 1;
+        let ctx_start = start.saturating_sub(context);
+        let ctx_end = (end + context).min(len - 1);
+        if let Some(last) = ranges.last_mut() {
+            if ctx_start <= last.1 + 1 {
+                last.1 = last.1.max(ctx_end);
+                continue;
+            }
+        }
+        ranges.push((ctx_start, ctx_end));
+    }
+
+    let mut hunks = Vec::with_capacity(ranges.len());
+    let mut total_additions = 0usize;
+    let mut total_deletions = 0usize;
+
+    for (idx, (from, to)) in ranges.into_iter().enumerate() {
+        let lines = all_ops[from..=to].to_vec();
+        let mut additions = 0usize;
+        let mut deletions = 0usize;
+        let mut old_start = 0usize;
+        let mut old_end = 0usize;
+        let mut new_start = 0usize;
+        let mut new_end = 0usize;
+
+        for l in &lines {
+            if l.tag == "insert" {
+                additions += 1;
+            } else if l.tag == "delete" {
+                deletions += 1;
+            }
+            if let Some(o) = l.old_line {
+                if old_start == 0 {
+                    old_start = o;
+                }
+                old_end = o;
+            }
+            if let Some(n) = l.new_line {
+                if new_start == 0 {
+                    new_start = n;
+                }
+                new_end = n;
+            }
+        }
+
+        total_additions += additions;
+        total_deletions += deletions;
+        hunks.push(DiffHunk {
+            index: idx + 1,
+            old_start,
+            old_end,
+            new_start,
+            new_end,
+            additions,
+            deletions,
+            lines,
+        });
+    }
+
+    (hunks, total_additions, total_deletions)
+}
+
+fn slice_diff_page(doc: &CachedDiffDoc, page: usize, page_size: usize) -> DiffPreviewPage {
+    let safe_size = page_size.clamp(5, 100);
+    let total_hunks = doc.hunks.len();
+    let total_pages = if total_hunks == 0 {
+        1
+    } else {
+        (total_hunks + safe_size - 1) / safe_size
+    };
+    let safe_page = page.clamp(1, total_pages);
+    let start = (safe_page - 1) * safe_size;
+    let end = (start + safe_size).min(total_hunks);
+    let hunks = if start < end {
+        doc.hunks[start..end].to_vec()
+    } else {
+        Vec::new()
+    };
+
+    DiffPreviewPage {
+        path: doc.path.clone(),
+        file_name: doc.file_name.clone(),
+        changed: doc.changed,
+        total_additions: doc.total_additions,
+        total_deletions: doc.total_deletions,
+        total_hunks,
+        page: safe_page,
+        page_size: safe_size,
+        total_pages,
+        hunks,
+    }
+}
+
+pub fn preview_chapter_diff_page(
+    path: &Path,
+    mode: ScanMode,
+    options: &FormatOptions,
+    page: usize,
+    page_size: usize,
+) -> Result<DiffPreviewPage, String> {
+    let meta = fs::metadata(path).map_err(|e| format!("读取文件信息失败：{e}"))?;
+    let mtime_ns = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let opts_sig = serde_json::to_string(&(mode, options)).unwrap_or_default();
+    let cache_key = format!("{}|{}|{}|{}", path.to_string_lossy(), meta.len(), mtime_ns, opts_sig);
+
+    if let Ok(guard) = diff_cache().lock() {
+        if let Some(ref cached) = *guard {
+            if cached.cache_key == cache_key {
+                return Ok(slice_diff_page(cached, page, page_size));
+            }
+        }
+    }
+
+    let raw = fs::read(path).map_err(|e| format!("读取文件失败：{e}"))?;
+    let decoded = decode_bytes(&raw).map_err(|e| e.to_string())?;
+    let report = inspect_chapter(path, mode, options);
+    if !report.mergeable {
+        return Err(format!(
+            "该章节存在阻断错误，无法生成格式化预览：{}",
+            report
+                .issues
+                .iter()
+                .find(|i| i.level == crate::models::IssueLevel::Error)
+                .map(|i| i.message.as_str())
+                .unwrap_or("未知错误")
+        ));
+    }
+    let fallback_title = if report.extra_heading_count > 0 {
+        ""
+    } else {
+        &report.title
+    };
+    let new_text = compile_single_chapter_text(
+        report.heading.as_deref(),
+        fallback_title,
+        &report.normalized_lines,
+        options,
+    );
+    let changed = decoded.text != new_text;
+    let file_name = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_string();
+
+    let (hunks, total_additions, total_deletions) = if changed {
+        let old_lines = split_norm_lines(&decoded.text);
+        let new_lines = split_norm_lines(&new_text);
+        let all_ops = collect_chunked_diff_ops(&old_lines, &new_lines);
+        extract_diff_hunks(&all_ops, 2)
+    } else {
+        (Vec::new(), 0, 0)
+    };
+
+    let doc = CachedDiffDoc {
+        cache_key,
+        path: path.to_path_buf(),
+        file_name,
+        changed,
+        total_additions,
+        total_deletions,
+        hunks,
+    };
+    let res = slice_diff_page(&doc, page, page_size);
+    if let Ok(mut guard) = diff_cache().lock() {
+        *guard = Some(doc);
+    }
+    Ok(res)
 }

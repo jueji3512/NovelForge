@@ -51,7 +51,7 @@ import {
   DEFAULT_PRESETS,
   type AppStateStore,
   type ChapterReport,
-  type DiffPreview,
+  type DiffPreviewPage,
   type FormatOptions,
   type PresetStore,
   type RecentSourceItem,
@@ -166,8 +166,10 @@ export default function App() {
   const [orderedReports, setOrderedReports] = useState<ChapterReport[]>([]);
   const [checkedPaths, setCheckedPaths] = useState<Set<string>>(new Set());
   const [activePath, setActivePath] = useState<string | null>(null);
-  const [activeDiff, setActiveDiff] = useState<DiffPreview | null>(null);
+  const [activeDiff, setActiveDiff] = useState<DiffPreviewPage | null>(null);
+  const [diffPage, setDiffPage] = useState<number>(1);
   const [diffLoading, setDiffLoading] = useState(false);
+  const DIFF_PAGE_SIZE = 20;
   const [scanning, setScanning] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [filterKind, setFilterKind] = useState<FilterKind>("all");
@@ -190,7 +192,8 @@ export default function App() {
 
   useEffect(() => {
     setIssuePage(1);
-  }, [activePath]);
+    setDiffPage(1);
+  }, [activePath, scanMode, options]);
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -410,7 +413,7 @@ export default function App() {
     let alive = true;
     setDiffLoading(true);
     api
-      .previewDiff(activeReport.path, scanMode, options)
+      .previewDiffPage(activeReport.path, scanMode, options, diffPage, DIFF_PAGE_SIZE)
       .then((d) => {
         if (alive) setActiveDiff(d);
       })
@@ -423,7 +426,7 @@ export default function App() {
     return () => {
       alive = false;
     };
-  }, [activeReport, scanMode, options, inspectorTab]);
+  }, [activeReport, scanMode, options, inspectorTab, diffPage]);
 
   useEffect(() => {
     if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) {
@@ -2047,10 +2050,14 @@ export default function App() {
                                 </>
                               );
                             })()
-                          ) : diffLoading ? (
-                            <PreviewSkeleton lines={10} label="正在对比改动…" />
+                          ) : diffLoading && (!activeDiff || activeDiff.path !== activeReport.path) ? (
+                            <PreviewSkeleton lines={10} label="正在全量对比改动…" />
                           ) : activeDiff ? (
-                            <DiffView diff={activeDiff} />
+                            <DiffView
+                              diff={activeDiff}
+                              onPageChange={setDiffPage}
+                              loading={diffLoading}
+                            />
                           ) : null}
                         </div>
                         </>

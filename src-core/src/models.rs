@@ -333,6 +333,32 @@ pub struct DiffPreview {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DiffHunk {
+    pub index: usize,
+    pub old_start: usize,
+    pub old_end: usize,
+    pub new_start: usize,
+    pub new_end: usize,
+    pub additions: usize,
+    pub deletions: usize,
+    pub lines: Vec<DiffLine>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DiffPreviewPage {
+    pub path: PathBuf,
+    pub file_name: String,
+    pub changed: bool,
+    pub total_additions: usize,
+    pub total_deletions: usize,
+    pub total_hunks: usize,
+    pub page: usize,
+    pub page_size: usize,
+    pub total_pages: usize,
+    pub hunks: Vec<DiffHunk>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MergeOptions {
     pub book_title: Option<String>,

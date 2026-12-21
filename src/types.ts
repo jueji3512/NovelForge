@@ -188,6 +188,30 @@ export interface DiffPreview {
   sampled_lines?: number | null;
 }
 
+export interface DiffHunk {
+  index: number;
+  old_start: number;
+  old_end: number;
+  new_start: number;
+  new_end: number;
+  additions: number;
+  deletions: number;
+  lines: DiffLine[];
+}
+
+export interface DiffPreviewPage {
+  path: string;
+  file_name: string;
+  changed: boolean;
+  total_additions: number;
+  total_deletions: number;
+  total_hunks: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+  hunks: DiffHunk[];
+}
+
 export interface MergeOptions {
   book_title: string | null;
   author: string | null;

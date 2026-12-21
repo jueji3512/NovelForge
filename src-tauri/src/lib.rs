@@ -6,13 +6,15 @@ use novelforge_core::convert::{
     clear_convert_preview_cache, execute_batch_convert, preview_batch_convert,
     preview_convert_file_page,
 };
-use novelforge_core::formatter::preview_chapter_diff;
+use novelforge_core::formatter::{
+    clear_diff_preview_cache, preview_chapter_diff, preview_chapter_diff_page,
+};
 use novelforge_core::merger::{build_compendium_from_paths, default_output_path, preview_compendium_page};
 use novelforge_core::models::{
     BatchResult, BuildResult, CleanupContextPreview, CleanupInlineStrip,
     CleanupOptions, CleanupPreview, CompendiumPreviewPage, ConvertFilePage, ConvertOptions,
     ConvertPreview,
-    DiffPreview, FileTextWindow, FormatOptions, FormatPresetItem,
+    DiffPreview, DiffPreviewPage, FileTextWindow, FormatOptions, FormatPresetItem,
     IndentStyle, LineEnding, MergeOptions, OutputEncoding, ParagraphGap, PresetStore,
     PreviewChapterInput, QuoteStyle, RenamePlanItem, ReplacePreview, ReplaceQuery, ScanMode,
     ScanResult, SplitChapterContentPage, SplitPreview, SplitResult,
@@ -88,6 +90,21 @@ async fn cmd_preview_diff(
     })
     .await
     .map_err(|e| format!("后台对比任务异常：{e}"))?
+}
+
+#[tauri::command]
+async fn cmd_preview_diff_page(
+    path: String,
+    mode: ScanMode,
+    options: FormatOptions,
+    page: usize,
+    page_size: usize,
+) -> Result<DiffPreviewPage, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        preview_chapter_diff_page(&PathBuf::from(path), mode, &options, page, page_size)
+    })
+    .await
+    .map_err(|e| format!("后台分页对比任务异常：{e}"))?
 }
 
 #[tauri::command]
@@ -798,6 +815,7 @@ pub fn run() {
             ) {
                 clear_cleanup_cache();
                 clear_convert_preview_cache();
+                clear_diff_preview_cache();
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -805,6 +823,7 @@ pub fn run() {
             cmd_scan_files,
             cmd_default_output_path,
             cmd_preview_diff,
+            cmd_preview_diff_page,
             cmd_read_file_text,
             cmd_read_file_window,
             cmd_save_file_text,

@@ -2298,6 +2298,16 @@ tbody tr.selected-row td:first-child {
   background: var(--accent-soft);
 }
 
+.diff-collapsed-row.is-static {
+  cursor: default;
+  user-select: none;
+}
+
+.diff-collapsed-row.is-static:hover {
+  color: var(--muted);
+  background: var(--surface-alt);
+}
+
 .diff-ln {
   width: 40px;
   flex-shrink: 0;
