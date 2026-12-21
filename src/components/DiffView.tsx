@@ -19,7 +19,7 @@ export const DiffView: React.FC<Props> = ({ diff, onPageChange, loading = false,
     }
   }, [diff.path, diff.page]);
 
-  if (!diff.changed || diff.total_hunks === 0) {
+  if (!diff.changed || diff.total_rows === 0) {
     const title = !diff.changed ? "内容已符合当前预设" : "全文无正文行级改动";
     const subtitle = !diff.changed
       ? "无需任何排版、换行符或编码改动。"
@@ -42,38 +42,33 @@ export const DiffView: React.FC<Props> = ({ diff, onPageChange, loading = false,
         <div className="diff-stat-strip">
           <span className="diff-stat-add">+{diff.total_additions.toLocaleString()}</span>
           <span className="diff-stat-del">-{diff.total_deletions.toLocaleString()}</span>
-          <span className="diff-stat-hint">· 全文共 {diff.total_hunks.toLocaleString()} 处改动</span>
+          <span className="diff-stat-hint">· 共 {diff.total_hunks.toLocaleString()} 处改动</span>
         </div>
       </div>
 
-      {/* 唯一滚动容器：仅展示当前页的差异改动块（每块带前后 2 行上下文） */}
+      {/* 唯一滚动容器：按页展示差异行（每页固定上限，绝不卡顿） */}
       <div ref={boxRef} className="diff-box" style={compact ? { maxHeight: 260 } : undefined}>
-        {diff.hunks.map((hunk, idx) => {
-          const prev = idx > 0 ? diff.hunks[idx - 1] : null;
-          const skippedBefore = prev
-            ? Math.max(0, hunk.old_start - prev.old_end - 1)
-            : diff.page === 1 && hunk.old_start > 1
-              ? hunk.old_start - 1
-              : 0;
+        {diff.rows.map((row, idx) => {
+          if (row.kind === "separator") {
+            const count = row.skipped ?? 0;
+            const isLeading = diff.page === 1 && idx === 0;
+            return (
+              <div key={`sep-${idx}`} className="diff-collapsed-row is-static">
+                ··· {isLeading ? `前 ${count.toLocaleString()} 行无改动` : `跳过 ${count.toLocaleString()} 行相同内容`} ···
+              </div>
+            );
+          }
 
+          const tag = row.tag || "equal";
           return (
-            <React.Fragment key={hunk.index}>
-              {skippedBefore > 0 && (
-                <div className="diff-collapsed-row is-static">
-                  ··· {prev ? `跳过 ${skippedBefore.toLocaleString()} 行相同内容` : `前 ${skippedBefore.toLocaleString()} 行无改动`} ···
-                </div>
-              )}
-              {hunk.lines.map((line, lIdx) => (
-                <div key={`${hunk.index}-${lIdx}`} className={`diff-line ${line.tag}`}>
-                  <span className="diff-ln">{line.old_line ?? ""}</span>
-                  <span className="diff-ln">{line.new_line ?? ""}</span>
-                  <span style={{ width: 16, flexShrink: 0, userSelect: "none" }}>
-                    {line.tag === "insert" ? "+" : line.tag === "delete" ? "-" : " "}
-                  </span>
-                  <span>{line.content || " "}</span>
-                </div>
-              ))}
-            </React.Fragment>
+            <div key={`ln-${idx}`} className={`diff-line ${tag}`}>
+              <span className="diff-ln">{row.old_line ?? ""}</span>
+              <span className="diff-ln">{row.new_line ?? ""}</span>
+              <span style={{ width: 16, flexShrink: 0, userSelect: "none" }}>
+                {tag === "insert" ? "+" : tag === "delete" ? "-" : " "}
+              </span>
+              <span>{row.content || " "}</span>
+            </div>
           );
         })}
       </div>
@@ -85,7 +80,7 @@ export const DiffView: React.FC<Props> = ({ diff, onPageChange, loading = false,
           onChange={onPageChange}
           disabled={loading}
           compact
-          summary={`共 ${diff.total_hunks.toLocaleString()} 处`}
+          summary={`共 ${diff.total_pages.toLocaleString()} 页`}
         />
       )}
     </div>

@@ -188,15 +188,13 @@ export interface DiffPreview {
   sampled_lines?: number | null;
 }
 
-export interface DiffHunk {
-  index: number;
-  old_start: number;
-  old_end: number;
-  new_start: number;
-  new_end: number;
-  additions: number;
-  deletions: number;
-  lines: DiffLine[];
+export interface DiffRow {
+  kind: "line" | "separator";
+  tag?: "equal" | "delete" | "insert" | "";
+  old_line?: number | null;
+  new_line?: number | null;
+  content?: string;
+  skipped?: number | null;
 }
 
 export interface DiffPreviewPage {
@@ -206,10 +204,11 @@ export interface DiffPreviewPage {
   total_additions: number;
   total_deletions: number;
   total_hunks: number;
+  total_rows: number;
   page: number;
   page_size: number;
   total_pages: number;
-  hunks: DiffHunk[];
+  rows: DiffRow[];
 }
 
 export interface MergeOptions {

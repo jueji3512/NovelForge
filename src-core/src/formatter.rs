@@ -1,6 +1,6 @@
 use crate::encoding::{decode_bytes, encode_text};
 use crate::models::{
-    DiffHunk, DiffLine, DiffPreview, DiffPreviewPage, FormatOptions, HeadingPolicy, IndentStyle,
+    DiffLine, DiffPreview, DiffPreviewPage, DiffRow, FormatOptions, HeadingPolicy, IndentStyle,
     Issue, LineEnding, ScanMode,
 };
 use crate::parser::inspect_chapter;
@@ -357,7 +357,8 @@ struct CachedDiffDoc {
     changed: bool,
     total_additions: usize,
     total_deletions: usize,
-    hunks: Vec<DiffHunk>,
+    total_hunks: usize,
+    rows: Vec<DiffRow>,
 }
 
 fn diff_cache() -> &'static Mutex<Option<CachedDiffDoc>> {
@@ -527,7 +528,139 @@ fn collect_chunked_diff_ops(old_lines: &[&str], new_lines: &[&str]) -> Vec<DiffL
     all_ops
 }
 
-fn extract_diff_hunks(all_ops: &[DiffLine], context: usize) -> (Vec<DiffHunk>, usize, usize) {
+/// 针对小说格式化场景的确定性 O(N) 行对齐器：
+/// 格式化只改变同行内容（缩进/引号/标点/章名）与段间空行数量，不重排段落顺序。
+/// 非空行严格 1 对 1 对齐（含首行自动补章名情形），零 LCS 开销、零边界错位、千万字毫秒级。
+fn try_deterministic_format_ops(
+    old_lines: &[&str],
+    new_lines: &[&str],
+    inserted_heading: bool,
+) -> Option<Vec<DiffLine>> {
+    let old_nb: Vec<usize> = old_lines
+        .iter()
+        .enumerate()
+        .filter_map(|(i, l)| if !l.trim().is_empty() { Some(i) } else { None })
+        .collect();
+    let new_nb: Vec<usize> = new_lines
+        .iter()
+        .enumerate()
+        .filter_map(|(i, l)| if !l.trim().is_empty() { Some(i) } else { None })
+        .collect();
+
+    let new_offset = if inserted_heading && new_nb.len() == old_nb.len() + 1 {
+        1
+    } else if new_nb.len() == old_nb.len() {
+        0
+    } else {
+        return None;
+    };
+
+    let mut ops = Vec::with_capacity(old_lines.len().max(new_lines.len()) + 16);
+    let mut oi = 0usize;
+    let mut ni = 0usize;
+
+    let emit_blank_gap = |ops: &mut Vec<DiffLine>,
+                          o_from: usize,
+                          o_to: usize,
+                          n_from: usize,
+                          n_to: usize| {
+        let o_cnt = o_to.saturating_sub(o_from);
+        let n_cnt = n_to.saturating_sub(n_from);
+        let common = o_cnt.min(n_cnt);
+        for k in 0..common {
+            let ol = old_lines[o_from + k];
+            let nl = new_lines[n_from + k];
+            if ol == nl {
+                ops.push(DiffLine {
+                    tag: "equal".to_string(),
+                    old_line: Some(o_from + k + 1),
+                    new_line: Some(n_from + k + 1),
+                    content: ol.to_string(),
+                });
+            } else {
+                ops.push(DiffLine {
+                    tag: "delete".to_string(),
+                    old_line: Some(o_from + k + 1),
+                    new_line: None,
+                    content: ol.to_string(),
+                });
+                ops.push(DiffLine {
+                    tag: "insert".to_string(),
+                    old_line: None,
+                    new_line: Some(n_from + k + 1),
+                    content: nl.to_string(),
+                });
+            }
+        }
+        for k in common..o_cnt {
+            ops.push(DiffLine {
+                tag: "delete".to_string(),
+                old_line: Some(o_from + k + 1),
+                new_line: None,
+                content: old_lines[o_from + k].to_string(),
+            });
+        }
+        for k in common..n_cnt {
+            ops.push(DiffLine {
+                tag: "insert".to_string(),
+                old_line: None,
+                new_line: Some(n_from + k + 1),
+                content: new_lines[n_from + k].to_string(),
+            });
+        }
+    };
+
+    if new_offset == 1 {
+        let heading_idx = new_nb[0];
+        for k in 0..=heading_idx {
+            ops.push(DiffLine {
+                tag: "insert".to_string(),
+                old_line: None,
+                new_line: Some(k + 1),
+                content: new_lines[k].to_string(),
+            });
+        }
+        ni = heading_idx + 1;
+    }
+
+    for idx in 0..old_nb.len() {
+        let o_pos = old_nb[idx];
+        let n_pos = new_nb[idx + new_offset];
+        emit_blank_gap(&mut ops, oi, o_pos, ni, n_pos);
+
+        let ol = old_lines[o_pos];
+        let nl = new_lines[n_pos];
+        if ol == nl {
+            ops.push(DiffLine {
+                tag: "equal".to_string(),
+                old_line: Some(o_pos + 1),
+                new_line: Some(n_pos + 1),
+                content: ol.to_string(),
+            });
+        } else {
+            ops.push(DiffLine {
+                tag: "delete".to_string(),
+                old_line: Some(o_pos + 1),
+                new_line: None,
+                content: ol.to_string(),
+            });
+            ops.push(DiffLine {
+                tag: "insert".to_string(),
+                old_line: None,
+                new_line: Some(n_pos + 1),
+                content: nl.to_string(),
+            });
+        }
+        oi = o_pos + 1;
+        ni = n_pos + 1;
+    }
+
+    emit_blank_gap(&mut ops, oi, old_lines.len(), ni, new_lines.len());
+    Some(ops)
+}
+
+/// 提取所有差异行（带前后 2 行上下文 + 折叠分隔条），并保留真实自然改动处数
+fn build_diff_rows(all_ops: &[DiffLine], context: usize) -> (Vec<DiffRow>, usize, usize, usize) {
     let len = all_ops.len();
     let mut ranges: Vec<(usize, usize)> = Vec::new();
     let mut i = 0usize;
@@ -552,69 +685,61 @@ fn extract_diff_hunks(all_ops: &[DiffLine], context: usize) -> (Vec<DiffHunk>, u
         ranges.push((ctx_start, ctx_end));
     }
 
-    let mut hunks = Vec::with_capacity(ranges.len());
+    let total_hunks = ranges.len();
+    let mut rows: Vec<DiffRow> = Vec::new();
     let mut total_additions = 0usize;
     let mut total_deletions = 0usize;
+    let mut prev_end: Option<usize> = None;
 
-    for (idx, (from, to)) in ranges.into_iter().enumerate() {
-        let lines = all_ops[from..=to].to_vec();
-        let mut additions = 0usize;
-        let mut deletions = 0usize;
-        let mut old_start = 0usize;
-        let mut old_end = 0usize;
-        let mut new_start = 0usize;
-        let mut new_end = 0usize;
-
-        for l in &lines {
-            if l.tag == "insert" {
-                additions += 1;
-            } else if l.tag == "delete" {
-                deletions += 1;
-            }
-            if let Some(o) = l.old_line {
-                if old_start == 0 {
-                    old_start = o;
-                }
-                old_end = o;
-            }
-            if let Some(n) = l.new_line {
-                if new_start == 0 {
-                    new_start = n;
-                }
-                new_end = n;
-            }
+    for (from, to) in ranges {
+        let skipped = match prev_end {
+            None => from,
+            Some(pe) => from.saturating_sub(pe + 1),
+        };
+        if skipped > 0 {
+            rows.push(DiffRow {
+                kind: "separator".to_string(),
+                tag: String::new(),
+                old_line: None,
+                new_line: None,
+                content: String::new(),
+                skipped: Some(skipped),
+            });
         }
-
-        total_additions += additions;
-        total_deletions += deletions;
-        hunks.push(DiffHunk {
-            index: idx + 1,
-            old_start,
-            old_end,
-            new_start,
-            new_end,
-            additions,
-            deletions,
-            lines,
-        });
+        for l in &all_ops[from..=to] {
+            if l.tag == "insert" {
+                total_additions += 1;
+            } else if l.tag == "delete" {
+                total_deletions += 1;
+            }
+            rows.push(DiffRow {
+                kind: "line".to_string(),
+                tag: l.tag.clone(),
+                old_line: l.old_line,
+                new_line: l.new_line,
+                content: l.content.clone(),
+                skipped: None,
+            });
+        }
+        prev_end = Some(to);
     }
 
-    (hunks, total_additions, total_deletions)
+    (rows, total_hunks, total_additions, total_deletions)
 }
 
 fn slice_diff_page(doc: &CachedDiffDoc, page: usize, page_size: usize) -> DiffPreviewPage {
-    let safe_size = page_size.clamp(5, 100);
-    let total_hunks = doc.hunks.len();
-    let total_pages = if total_hunks == 0 {
+    let safe_size = page_size.clamp(20, 500);
+    let total_rows = doc.rows.len();
+    let total_pages = if total_rows == 0 {
         1
     } else {
-        (total_hunks + safe_size - 1) / safe_size
+        (total_rows + safe_size - 1) / safe_size
     };
     let safe_page = page.clamp(1, total_pages);
     let start = (safe_page - 1) * safe_size;
-    let end = (start + safe_size).min(total_hunks);
-    let hunks = if start < end {
-        doc.hunks[start..end].to_vec()
+    let end = (start + safe_size).min(total_rows);
+    let rows = if start < end {
+        doc.rows[start..end].to_vec()
     } else {
         Vec::new()
     };
@@ -625,11 +750,12 @@ fn slice_diff_page(doc: &CachedDiffDoc, page: usize, page_size: usize) -> DiffPr
         changed: doc.changed,
         total_additions: doc.total_additions,
         total_deletions: doc.total_deletions,
-        total_hunks,
+        total_hunks: doc.total_hunks,
+        total_rows,
         page: safe_page,
         page_size: safe_size,
         total_pages,
-        hunks,
+        rows,
     }
 }
 
@@ -690,13 +816,17 @@ pub fn preview_chapter_diff_page(
         .unwrap_or("")
         .to_string();
 
-    let (hunks, total_additions, total_deletions) = if changed {
+    let inserted_heading = report.heading.is_none()
+        && options.insert_missing_heading
+        && !fallback_title.is_empty();
+    let (rows, total_hunks, total_additions, total_deletions) = if changed {
         let old_lines = split_norm_lines(&decoded.text);
         let new_lines = split_norm_lines(&new_text);
-        let all_ops = collect_chunked_diff_ops(&old_lines, &new_lines);
-        extract_diff_hunks(&all_ops, 2)
+        let all_ops = try_deterministic_format_ops(&old_lines, &new_lines, inserted_heading)
+            .unwrap_or_else(|| collect_chunked_diff_ops(&old_lines, &new_lines));
+        build_diff_rows(&all_ops, 2)
     } else {
-        (Vec::new(), 0, 0)
+        (Vec::new(), 0, 0, 0)
     };
 
     let doc = CachedDiffDoc {
@@ -706,7 +836,8 @@ pub fn preview_chapter_diff_page(
         changed,
         total_additions,
         total_deletions,
-        hunks,
+        total_hunks,
+        rows,
     };
     let res = slice_diff_page(&doc, page, page_size);
     if let Ok(mut guard) = diff_cache().lock() {

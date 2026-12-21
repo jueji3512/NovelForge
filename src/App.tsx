@@ -169,7 +169,7 @@ export default function App() {
   const [activeDiff, setActiveDiff] = useState<DiffPreviewPage | null>(null);
   const [diffPage, setDiffPage] = useState<number>(1);
   const [diffLoading, setDiffLoading] = useState(false);
-  const DIFF_PAGE_SIZE = 20;
+  const DIFF_PAGE_SIZE = 120;
   const [scanning, setScanning] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [filterKind, setFilterKind] = useState<FilterKind>("all");

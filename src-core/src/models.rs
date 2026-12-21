@@ -333,15 +333,18 @@ pub struct DiffPreview {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct DiffHunk {
-    pub index: usize,
-    pub old_start: usize,
-    pub old_end: usize,
-    pub new_start: usize,
-    pub new_end: usize,
-    pub additions: usize,
-    pub deletions: usize,
-    pub lines: Vec<DiffLine>,
+pub struct DiffRow {
+    pub kind: String,
+    #[serde(default)]
+    pub tag: String,
+    #[serde(default)]
+    pub old_line: Option<usize>,
+    #[serde(default)]
+    pub new_line: Option<usize>,
+    #[serde(default)]
+    pub content: String,
+    #[serde(default)]
+    pub skipped: Option<usize>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -352,10 +355,11 @@ pub struct DiffPreviewPage {
     pub total_additions: usize,
     pub total_deletions: usize,
     pub total_hunks: usize,
+    pub total_rows: usize,
     pub page: usize,
     pub page_size: usize,
     pub total_pages: usize,
-    pub hunks: Vec<DiffHunk>,
+    pub rows: Vec<DiffRow>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
