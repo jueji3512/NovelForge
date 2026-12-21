@@ -185,6 +185,7 @@ export interface DiffPreview {
   deletions: number;
   lines: DiffLine[];
   truncated: boolean;
+  sampled_lines?: number | null;
 }
 
 export interface MergeOptions {

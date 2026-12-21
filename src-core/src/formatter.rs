@@ -261,8 +261,12 @@ pub fn build_text_diff(
         out
     };
 
-    let (old_norm, new_norm) = if is_huge {
-        let cap = (max_lines * 3).max(600);
+    let sampled_lines = if is_huge {
+        Some((max_lines * 3).max(600))
+    } else {
+        None
+    };
+    let (old_norm, new_norm) = if let Some(cap) = sampled_lines {
         (take_prefix_lines(old_text, cap), take_prefix_lines(new_text, cap))
     } else {
         (
@@ -310,6 +314,7 @@ pub fn build_text_diff(
         deletions,
         lines,
         truncated,
+        sampled_lines,
     }
 }
 

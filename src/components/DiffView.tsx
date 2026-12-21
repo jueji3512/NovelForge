@@ -139,16 +139,17 @@ export const DiffView: React.FC<Props> = ({ diff, compact, defaultOnlyChanges = 
   const hasLineChanges = diff.additions > 0 || diff.deletions > 0 || hunks.length > 0;
 
   if (!diff.changed || !hasLineChanges) {
+    const sampled = diff.sampled_lines ?? null;
     const title = !diff.changed
       ? "内容已符合当前预设"
-      : diff.truncated
-        ? `前 ${diff.lines.length} 行无正文改动`
-        : "正文内容无行级改动";
+      : sampled !== null
+        ? `前 ${sampled} 行无正文改动`
+        : "全文无正文行级改动";
     const subtitle = !diff.changed
       ? "无需任何排版、换行符或编码改动。"
-      : diff.truncated
-        ? "差异可能仅涉及换行符/编码规范，或位于更靠后的章节内容。"
-        : "仅需统一换行符或文件编码规范，正文文字与排版保持不变。";
+      : sampled !== null
+        ? `大文件预览仅采样比对前 ${sampled} 行，差异可能位于更靠后的章节，或仅涉及换行符/编码规范。`
+        : "已完整比对全文，正文文字与排版保持不变，仅需统一换行符或文件编码规范。";
     return (
       <div className={`diff-empty-state${compact ? " compact" : ""}`}>
         <div className="diff-empty-icon">
@@ -167,9 +168,11 @@ export const DiffView: React.FC<Props> = ({ diff, compact, defaultOnlyChanges = 
         <div className="diff-stat-strip">
           <span className="diff-stat-add">+{diff.additions}</span>
           <span className="diff-stat-del">-{diff.deletions}</span>
-          {diff.truncated && (
-            <span className="diff-stat-hint">· 前 {diff.lines.length} 行</span>
-          )}
+          {diff.sampled_lines != null ? (
+            <span className="diff-stat-hint">· 采样前 {diff.sampled_lines} 行</span>
+          ) : diff.truncated ? (
+            <span className="diff-stat-hint">· 预览前 {diff.lines.length} 行</span>
+          ) : null}
         </div>
 
         <div className="diff-nav-controls">

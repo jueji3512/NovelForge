@@ -328,6 +328,8 @@ pub struct DiffPreview {
     pub deletions: usize,
     pub lines: Vec<DiffLine>,
     pub truncated: bool,
+    #[serde(default)]
+    pub sampled_lines: Option<usize>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

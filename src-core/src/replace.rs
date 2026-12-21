@@ -203,6 +203,7 @@ fn preview_single_file(
         deletions,
         lines: diff_lines,
         truncated,
+        sampled_lines: None,
     };
 
     Some(ReplaceFilePreview {
