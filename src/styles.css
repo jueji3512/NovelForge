@@ -840,6 +840,28 @@ html, body, #root {
   font-weight: 600;
 }
 
+.seg-btn-inner {
+  display: inline-grid;
+  align-items: center;
+  justify-items: center;
+}
+
+.seg-btn-sizer,
+.seg-btn-label {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.seg-btn-sizer {
+  font-weight: 600;
+  visibility: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
 /* 现代自定义下拉组件 (ModernSelect) */
 .mselect {
   position: relative;

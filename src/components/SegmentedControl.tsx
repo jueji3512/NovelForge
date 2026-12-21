@@ -113,7 +113,12 @@ export function SegmentedControl<T extends string>({
               }
             }}
           >
-            {opt.label}
+            <span className="seg-btn-inner">
+              <span className="seg-btn-sizer" aria-hidden="true">
+                {opt.label}
+              </span>
+              <span className="seg-btn-label">{opt.label}</span>
+            </span>
           </button>
         );
       })}
