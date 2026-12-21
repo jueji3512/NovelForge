@@ -543,26 +543,19 @@ export const FormatPresetModal: React.FC<Props> = ({
                     >
                       <div className="preset-card-top">
                         <span className="preset-card-name">{p.name}</span>
-                        <div className="row" style={{ gap: 6 }}>
-                          {active && (
-                            <span className="preset-card-check" title="当前正在编辑">
-                              <Check size={12} />
-                            </span>
-                          )}
-                          {presets.length > 1 && (
-                            <button
-                              type="button"
-                              className="preset-delete-btn"
-                              title={`删除预设「${p.name}」`}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleDeletePreset(p);
-                              }}
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          )}
-                        </div>
+                        {presets.length > 1 && (
+                          <button
+                            type="button"
+                            className="preset-delete-btn"
+                            title={`删除预设「${p.name}」`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDeletePreset(p);
+                            }}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        )}
                       </div>
                       <div className="preset-card-desc">{p.description}</div>
                     </div>
@@ -901,7 +894,6 @@ export const FormatPresetModal: React.FC<Props> = ({
                   onClick={() => setShowInvisibles((v) => !v)}
                   title="可视化显示空格、全角缩进、空行和零宽字符"
                 >
-                  <span className="preview-toggle-dot" aria-hidden="true" />
                   <Eye size={13} />
                   <span>显示符号</span>
                 </button>
