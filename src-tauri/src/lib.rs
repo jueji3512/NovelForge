@@ -24,7 +24,9 @@ use novelforge_core::safety::{
 };
 use novelforge_core::splitter::{execute_split_file, preview_split_chapter, preview_split_file};
 use novelforge_core::{read_file_text, read_file_window, save_file_text, save_file_window};
-use std::path::PathBuf;
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 
 #[tauri::command]
 async fn cmd_scan_directory(
@@ -441,29 +443,39 @@ fn system_local_data_dir() -> Option<PathBuf> {
     }
 }
 
-fn presets_file_path() -> PathBuf {
+fn config_dir_path() -> PathBuf {
     let exe_dir = std::env::current_exe()
         .ok()
         .and_then(|p| p.parent().map(|d| d.to_path_buf()));
 
     if let Some(ref dir) = exe_dir {
-        if (has_portable_marker(dir) || dir.join("novelforge_presets.json").is_file())
+        if (has_portable_marker(dir)
+            || dir.join("novelforge_presets.json").is_file()
+            || dir.join("novelforge_state.json").is_file())
             && probe_dir_writable(dir)
         {
-            return dir.join("novelforge_presets.json");
+            return dir.clone();
         }
     }
 
     let candidates = [system_config_dir(), system_local_data_dir(), exe_dir];
     for dir in candidates.into_iter().flatten() {
         if probe_dir_writable(&dir) {
-            return dir.join("novelforge_presets.json");
+            return dir;
         }
     }
 
     let fallback = std::env::temp_dir().join("NovelForge");
     let _ = std::fs::create_dir_all(&fallback);
-    fallback.join("novelforge_presets.json")
+    fallback
+}
+
+fn presets_file_path() -> PathBuf {
+    config_dir_path().join("novelforge_presets.json")
+}
+
+fn app_state_file_path() -> PathBuf {
+    config_dir_path().join("novelforge_state.json")
 }
 
 fn default_preset_store(path: &std::path::Path) -> PresetStore {
@@ -579,6 +591,160 @@ fn cmd_reset_presets() -> Result<PresetStore, String> {
     Ok(store)
 }
 
+const MAX_RECENT_SOURCES: usize = 5;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum RecentSourceKind {
+    Dir,
+    Files,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_state_version() -> u32 {
+    1
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct RecentSourceItem {
+    kind: RecentSourceKind,
+    title: String,
+    #[serde(default)]
+    path: Option<String>,
+    #[serde(default)]
+    files: Vec<String>,
+    #[serde(default)]
+    chapter_count: Option<usize>,
+    #[serde(default)]
+    total_chars: Option<usize>,
+    #[serde(default)]
+    opened_at: u64,
+    #[serde(default = "default_true")]
+    exists: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct AppStateStore {
+    #[serde(default = "default_state_version")]
+    version: u32,
+    #[serde(default)]
+    recent_sources: Vec<RecentSourceItem>,
+    #[serde(default)]
+    file_path: String,
+}
+
+impl Default for AppStateStore {
+    fn default() -> Self {
+        Self {
+            version: default_state_version(),
+            recent_sources: Vec::new(),
+            file_path: String::new(),
+        }
+    }
+}
+
+fn recent_source_key(item: &RecentSourceItem) -> Option<String> {
+    match item.kind {
+        RecentSourceKind::Dir => {
+            let raw = item.path.as_deref()?.trim();
+            if raw.is_empty() {
+                return None;
+            }
+            let normalized = raw.trim_end_matches(['\\', '/']).to_lowercase();
+            if normalized.is_empty() {
+                Some(format!("dir:{}", raw.to_lowercase()))
+            } else {
+                Some(format!("dir:{normalized}"))
+            }
+        }
+        RecentSourceKind::Files => {
+            let mut norm: Vec<String> = item
+                .files
+                .iter()
+                .map(|s| s.trim().to_lowercase())
+                .filter(|s| !s.is_empty())
+                .collect();
+            if norm.is_empty() {
+                return None;
+            }
+            norm.sort();
+            norm.dedup();
+            Some(format!("files:{}", norm.join("\n")))
+        }
+    }
+}
+
+fn check_recent_source_exists(item: &RecentSourceItem) -> bool {
+    match item.kind {
+        RecentSourceKind::Dir => item
+            .path
+            .as_deref()
+            .map(|p| Path::new(p).is_dir())
+            .unwrap_or(false),
+        RecentSourceKind::Files => {
+            !item.files.is_empty() && item.files.iter().all(|f| Path::new(f).is_file())
+        }
+    }
+}
+
+fn sanitize_app_state(mut store: AppStateStore, file_path: &Path) -> AppStateStore {
+    store.recent_sources.sort_by(|a, b| b.opened_at.cmp(&a.opened_at));
+    let mut seen = HashSet::new();
+    let mut cleaned = Vec::new();
+    for mut item in store.recent_sources {
+        let Some(key) = recent_source_key(&item) else {
+            continue;
+        };
+        if !seen.insert(key) {
+            continue;
+        }
+        item.exists = check_recent_source_exists(&item);
+        cleaned.push(item);
+        if cleaned.len() >= MAX_RECENT_SOURCES {
+            break;
+        }
+    }
+    AppStateStore {
+        version: if store.version == 0 {
+            default_state_version()
+        } else {
+            store.version
+        },
+        recent_sources: cleaned,
+        file_path: file_path.to_string_lossy().to_string(),
+    }
+}
+
+fn write_app_state_store(path: &Path, store: &AppStateStore) -> Result<(), String> {
+    let json = serde_json::to_string_pretty(store)
+        .map_err(|e| format!("序列化应用状态失败：{e}"))?;
+    atomic_write_bytes(path, json.as_bytes())
+}
+
+#[tauri::command]
+fn cmd_load_app_state() -> Result<AppStateStore, String> {
+    let path = app_state_file_path();
+    if path.is_file() {
+        if let Ok(raw) = std::fs::read_to_string(&path) {
+            if let Ok(parsed) = serde_json::from_str::<AppStateStore>(&raw) {
+                return Ok(sanitize_app_state(parsed, &path));
+            }
+        }
+    }
+    Ok(sanitize_app_state(AppStateStore::default(), &path))
+}
+
+#[tauri::command]
+fn cmd_save_app_state(store: AppStateStore) -> Result<AppStateStore, String> {
+    let path = app_state_file_path();
+    let sanitized = sanitize_app_state(store, &path);
+    write_app_state_store(&path, &sanitized)?;
+    Ok(sanitized)
+}
+
 fn pick_writable_webview_dir() -> PathBuf {
     if let Ok(exe) = std::env::current_exe() {
         if let Some(exe_dir) = exe.parent() {
@@ -664,6 +830,8 @@ pub fn run() {
             cmd_load_presets,
             cmd_save_presets,
             cmd_reset_presets,
+            cmd_load_app_state,
+            cmd_save_app_state,
         ])
         .build(tauri::generate_context!());
 

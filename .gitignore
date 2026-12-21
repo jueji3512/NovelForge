@@ -7,6 +7,7 @@ src-tauri/target/
 # Local binaries & runtime data
 NovelForge.exe
 novelforge_presets.json
+novelforge_state.json
 .novelforge_webview/
 NovelForge_Data/
 Microsoft/

@@ -6,8 +6,10 @@ import {
   BookCopy,
   BookOpen,
   ChevronDown,
+  Clock,
   Eraser,
   FileCheck2,
+  FileText,
   FolderOpen,
   Info,
   Languages,
@@ -47,10 +49,12 @@ import { SegmentedControl } from "./components/SegmentedControl";
 import { SplitterView } from "./components/SplitterView";
 import {
   DEFAULT_PRESETS,
+  type AppStateStore,
   type ChapterReport,
   type DiffPreview,
   type FormatOptions,
   type PresetStore,
+  type RecentSourceItem,
   type ScanMode,
   type ScanResult,
 } from "./types";
@@ -62,6 +66,51 @@ type WorkbenchViewMode = "list" | "group";
 type WorkbenchSortMode = "name" | "mtime" | "words" | "issues";
 type GroupKey = "error" | "changed" | "ok";
 type InspectorTab = "diff" | "issues";
+
+const MAX_RECENT_SOURCES = 5;
+
+function getRecentSourceKey(item: Pick<RecentSourceItem, "kind" | "path" | "files">): string {
+  if (item.kind === "dir") {
+    const raw = (item.path ?? "").trim();
+    const normalized = raw.replace(/[\\/]+$/, "").toLowerCase();
+    return `dir:${normalized || raw.toLowerCase()}`;
+  }
+  const norm = item.files
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean)
+    .sort();
+  return `files:${norm.join("\n")}`;
+}
+
+function deriveRecentTitle(dir: string | null, files: string[] | null): string {
+  if (dir) {
+    const trimmed = dir.replace(/[\\/]+$/, "");
+    const seg = trimmed.split(/[\\/]/).pop();
+    return seg || dir;
+  }
+  if (files && files.length > 0) {
+    const firstName = files[0].split(/[\\/]/).pop() || files[0];
+    if (files.length === 1) return firstName;
+    return `${firstName} 等 ${files.length} 个文件`;
+  }
+  return "未命名书稿";
+}
+
+function formatRelativeTime(ts: number): string {
+  if (!ts) return "";
+  const diff = Math.max(0, Date.now() - ts);
+  if (diff < 60_000) return "刚刚";
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} 分钟前`;
+  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)} 小时前`;
+  if (diff < 7 * 86_400_000) return `${Math.floor(diff / 86_400_000)} 天前`;
+  const d = new Date(ts);
+  return `${d.getMonth() + 1}/${d.getDate()}`;
+}
+
+function formatCompactChars(chars: number): string {
+  if (chars >= 10_000) return `${(chars / 10_000).toFixed(1)} 万字`;
+  return `${chars.toLocaleString("zh-CN")} 字`;
+}
 
 export default function App() {
   const [tab, setTab] = useState<NavTab>("hub");
@@ -98,6 +147,12 @@ export default function App() {
     presets: DEFAULT_PRESETS,
     file_path: "",
   }));
+  const [appState, setAppState] = useState<AppStateStore>(() => ({
+    version: 1,
+    recent_sources: [],
+    file_path: "",
+  }));
+  const appStateRef = useRef<AppStateStore>(appState);
   const [showPresetStudio, setShowPresetStudio] = useState(false);
 
   const activePreset = useMemo(
@@ -149,7 +204,7 @@ export default function App() {
     localStorage.setItem("novelforge_theme", theme);
   }, [theme]);
 
-  // 启动时从程序目录加载持久化的格式预设（novelforge_presets.json）
+  // 启动时加载持久化的格式预设（novelforge_presets.json）与应用状态（novelforge_state.json）
   useEffect(() => {
     api
       .loadPresets()
@@ -159,7 +214,54 @@ export default function App() {
         }
       })
       .catch(() => {});
+    api
+      .loadAppState()
+      .then((loaded) => {
+        if (loaded) {
+          appStateRef.current = loaded;
+          setAppState(loaded);
+        }
+      })
+      .catch(() => {});
   }, []);
+
+  const persistAppState = useCallback((updater: (prev: AppStateStore) => AppStateStore) => {
+    const next = updater(appStateRef.current);
+    appStateRef.current = next;
+    setAppState(next);
+    api
+      .saveAppState(next)
+      .then((saved) => {
+        appStateRef.current = saved;
+        setAppState(saved);
+      })
+      .catch(() => {});
+  }, []);
+
+  const recordRecentSource = useCallback(
+    (dir: string | null, files: string[] | null, chapterCount: number, totalChars: number) => {
+      if (!dir && (!files || files.length === 0)) return;
+      const item: RecentSourceItem = {
+        kind: dir ? "dir" : "files",
+        title: deriveRecentTitle(dir, files),
+        path: dir,
+        files: files ? [...files] : [],
+        chapter_count: chapterCount,
+        total_chars: totalChars,
+        opened_at: Date.now(),
+        exists: true,
+      };
+      const key = getRecentSourceKey(item);
+      persistAppState((prev) => {
+        const filtered = prev.recent_sources.filter((x) => getRecentSourceKey(x) !== key);
+        return {
+          ...prev,
+          recent_sources: [item, ...filtered].slice(0, MAX_RECENT_SOURCES),
+        };
+      });
+    },
+    [persistAppState]
+  );
 
   const adjustZoom = useCallback((delta: number | "reset") => {
     setZoom((prev) => {
@@ -258,9 +360,19 @@ export default function App() {
         setActivePath((prev) =>
           prev && res.reports.some((r) => r.path === prev) ? prev : res.reports[0]?.path ?? null
         );
+        const totalChars = res.reports.reduce((sum, r) => sum + (r.counts?.with_punct ?? 0), 0);
+        recordRecentSource(dir, files, res.reports.length, totalChars);
       } catch (e) {
         if (seq === scanSeqRef.current) {
-          notify(`扫描失败：${e}`);
+          const msg = String(e);
+          notify(`扫描失败：${msg}`);
+          if (dir && msg.includes("目录不存在")) {
+            const deadKey = getRecentSourceKey({ kind: "dir", path: dir, files: [] });
+            persistAppState((prev) => ({
+              ...prev,
+              recent_sources: prev.recent_sources.filter((x) => getRecentSourceKey(x) !== deadKey),
+            }));
+          }
         }
       } finally {
         if (seq === scanSeqRef.current) {
@@ -268,7 +380,7 @@ export default function App() {
         }
       }
     },
-    [notify]
+    [notify, recordRecentSource, persistAppState]
   );
 
   useEffect(() => {
@@ -385,6 +497,53 @@ export default function App() {
     if (tab === "workbench" || tab === "replace" || tab === "convert" || tab === "merge") {
       setTab("hub");
     }
+    api
+      .loadAppState()
+      .then((loaded) => {
+        if (loaded) {
+          appStateRef.current = loaded;
+          setAppState(loaded);
+        }
+      })
+      .catch(() => {});
+  };
+
+  const handleOpenRecent = (item: RecentSourceItem) => {
+    const key = getRecentSourceKey(item);
+    if (!item.exists) {
+      persistAppState((prev) => ({
+        ...prev,
+        recent_sources: prev.recent_sources.filter((x) => getRecentSourceKey(x) !== key),
+      }));
+      notify(`「${item.title}」原路径已不存在，已从最近打开中移除`);
+      return;
+    }
+    resetSourceResults(true);
+    if (item.kind === "dir" && item.path) {
+      setManualFiles(null);
+      setSourceDir(item.path);
+    } else if (item.files.length > 0) {
+      setSourceDir(null);
+      setManualFiles(item.files);
+      const firstParent = item.files[0].replace(/[\\/][^\\/]+$/, "");
+      setDefaultOutput(`${firstParent}\\所选章节合订本.txt`);
+    }
+    setTab("hub");
+  };
+
+  const handleRemoveRecent = (item: RecentSourceItem) => {
+    const key = getRecentSourceKey(item);
+    persistAppState((prev) => ({
+      ...prev,
+      recent_sources: prev.recent_sources.filter((x) => getRecentSourceKey(x) !== key),
+    }));
+  };
+
+  const handleClearRecent = () => {
+    persistAppState((prev) => ({
+      ...prev,
+      recent_sources: [],
+    }));
   };
 
   const handleSavePresetStore = useCallback(
@@ -976,6 +1135,85 @@ export default function App() {
                 <div className="hero-step"><Languages size={14} /> 简繁转换</div>
                 <div className="hero-step"><BookCopy size={14} /> 合并导出</div>
               </div>
+              {appState.recent_sources.length > 0 && (
+                <div className="recent-sources-panel">
+                  <div className="recent-sources-header">
+                    <span className="recent-sources-title">
+                      <Clock size={13} /> 最近打开
+                    </span>
+                    <button
+                      type="button"
+                      className="recent-sources-clear"
+                      onClick={handleClearRecent}
+                    >
+                      清空
+                    </button>
+                  </div>
+                  <div className="recent-sources-list">
+                    {appState.recent_sources.map((item) => {
+                      const key = getRecentSourceKey(item);
+                      const subtitle =
+                        item.kind === "dir"
+                          ? item.path ?? ""
+                          : item.files[0]?.replace(/[\\/][^\\/]+$/, "") || item.files[0] || "";
+                      return (
+                        <div
+                          key={key}
+                          role="button"
+                          tabIndex={0}
+                          className={`recent-source-row${item.exists ? "" : " is-missing"}`}
+                          onClick={() => handleOpenRecent(item)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              handleOpenRecent(item);
+                            }
+                          }}
+                          title={item.exists ? `打开 ${item.title}` : "原路径已不存在，点击将移除该记录"}
+                        >
+                          <span className="recent-source-icon">
+                            {item.kind === "dir" ? <FolderOpen size={15} /> : <FileText size={15} />}
+                          </span>
+                          <div className="recent-source-main">
+                            <div className="recent-source-name-line">
+                              <span className="recent-source-name">{item.title}</span>
+                              {!item.exists && <span className="recent-source-missing-tag">已失效</span>}
+                            </div>
+                            <div className="recent-source-path" title={subtitle}>
+                              {subtitle}
+                            </div>
+                          </div>
+                          <div className="recent-source-meta">
+                            {item.chapter_count != null && (
+                              <span className="recent-source-stats">
+                                {item.chapter_count} 章
+                                {item.total_chars != null ? ` · ${formatCompactChars(item.total_chars)}` : ""}
+                              </span>
+                            )}
+                            {item.opened_at > 0 && (
+                              <span className="recent-source-time">
+                                {formatRelativeTime(item.opened_at)}
+                              </span>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            className="recent-source-remove"
+                            title="从最近打开中移除"
+                            aria-label={`移除 ${item.title}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleRemoveRecent(item);
+                            }}
+                          >
+                            <X size={13} />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           ) : (
             <div className="hub-stage">

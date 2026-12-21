@@ -421,3 +421,22 @@ export interface ConvertFilePage {
   page_size: number;
   items: ConvertDiffPair[];
 }
+
+export type RecentSourceKind = "dir" | "files";
+
+export interface RecentSourceItem {
+  kind: RecentSourceKind;
+  title: string;
+  path: string | null;
+  files: string[];
+  chapter_count: number | null;
+  total_chars: number | null;
+  opened_at: number;
+  exists: boolean;
+}
+
+export interface AppStateStore {
+  version: number;
+  recent_sources: RecentSourceItem[];
+  file_path: string;
+}

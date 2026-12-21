@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import type {
+  AppStateStore,
   BatchResult,
   BuildResult,
   CleanupContextPreview,
@@ -219,4 +220,8 @@ export const api = {
   savePresets: (store: PresetStore) => invoke<PresetStore>("cmd_save_presets", { store }),
 
   resetPresets: () => invoke<PresetStore>("cmd_reset_presets"),
+
+  loadAppState: () => invoke<AppStateStore>("cmd_load_app_state"),
+
+  saveAppState: (store: AppStateStore) => invoke<AppStateStore>("cmd_save_app_state", { store }),
 };
