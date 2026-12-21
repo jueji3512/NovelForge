@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import type { DiffLine, DiffPreview } from "../types";
+import { SegmentedControl } from "./SegmentedControl";
 
 interface Props {
   diff: DiffPreview;
@@ -145,33 +146,27 @@ export const DiffView: React.FC<Props> = ({ diff, compact, defaultOnlyChanges = 
 
   return (
     <div className={`diff-root ${compact ? "compact" : ""}`}>
-      {/* 顶部固定导航栏：统计 + 模式切换 + 可输入跳转的上下差异切换器 */}
+      {/* 顶部固定导航栏：精简行内统计 + 模式切换 + 差异跳转器 */}
       <div className="diff-nav-bar">
-        <div className="row" style={{ gap: 6 }}>
-          <span className="badge badge-ok">+{diff.additions}</span>
-          <span className="badge badge-bad">-{diff.deletions}</span>
-          <span className="meta-chip">共 {hunks.length} 处改动</span>
-          {diff.truncated && <span className="badge badge-muted">前 {diff.lines.length} 行</span>}
+        <div className="diff-stat-strip">
+          <span className="diff-stat-add">+{diff.additions}</span>
+          <span className="diff-stat-del">-{diff.deletions}</span>
+          {diff.truncated && (
+            <span className="diff-stat-hint">· 前 {diff.lines.length} 行</span>
+          )}
         </div>
 
-        <div className="row" style={{ gap: 6 }}>
+        <div className="diff-nav-controls">
           {!compact && (
-            <div className="segmented">
-              <button
-                type="button"
-                className={`seg-btn ${!onlyChanges ? "active" : ""}`}
-                onClick={() => setOnlyChanges(false)}
-              >
-                全文对照
-              </button>
-              <button
-                type="button"
-                className={`seg-btn ${onlyChanges ? "active" : ""}`}
-                onClick={() => setOnlyChanges(true)}
-              >
-                仅看改动
-              </button>
-            </div>
+            <SegmentedControl
+              size="sm"
+              value={onlyChanges ? "changes" : "all"}
+              onChange={(val) => setOnlyChanges(val === "changes")}
+              options={[
+                { value: "all", label: "全文对照" },
+                { value: "changes", label: "仅看改动" },
+              ]}
+            />
           )}
 
           {hunks.length > 0 && (

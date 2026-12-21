@@ -8,6 +8,9 @@ import type {
   CleanupOptions,
   CleanupPreview,
   CompendiumPreviewPage,
+  ConvertFilePage,
+  ConvertOptions,
+  ConvertPreview,
   DiffPreview,
   FileTextWindow,
   FormatOptions,
@@ -169,6 +172,24 @@ export const api = {
 
   executeReplace: (paths: string[], query: ReplaceQuery) =>
     invoke<BatchResult>("cmd_execute_replace", { paths, query }),
+
+  previewConvert: (paths: string[], options: ConvertOptions) =>
+    invoke<ConvertPreview>("cmd_preview_convert", { paths, options }),
+
+  previewConvertFilePage: (path: string, options: ConvertOptions, page: number, pageSize: number) =>
+    invoke<ConvertFilePage>("cmd_preview_convert_file_page", {
+      path,
+      options,
+      page,
+      pageSize,
+    }),
+
+  executeConvert: (paths: string[], options: ConvertOptions, outputDir?: string | null) =>
+    invoke<BatchResult>("cmd_execute_convert", {
+      paths,
+      options,
+      outputDir: outputDir || null,
+    }),
 
   previewCleanupSingleFile: (sourcePath: string, options: CleanupOptions) =>
     invoke<CleanupPreview>("cmd_preview_cleanup_single_file", { sourcePath, options }),

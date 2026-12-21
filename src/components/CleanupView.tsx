@@ -20,9 +20,11 @@ import type {
   CleanupScope,
   CustomCleanupRule,
 } from "../types";
+import { FEATURE_GUIDES } from "../data/featureGuides";
 import { ConfirmModal } from "./ConfirmModal";
 import { ModernMultiSelect } from "./ModernMultiSelect";
 import { ModernSelect } from "./ModernSelect";
+import { PageHeader } from "./PageHeader";
 import { Pagination } from "./Pagination";
 import { PreviewSkeleton } from "./PreviewSkeleton";
 
@@ -649,18 +651,10 @@ export const CleanupView: React.FC<Props> = ({ onNotify }) => {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12, height: "100%", overflow: "hidden" }}>
-      <div className="card" style={{ display: "flex", flexDirection: "column", gap: 10, flexShrink: 0 }}>
-        <div className="row-between" style={{ gap: 10, flexWrap: "wrap" }}>
-          <div>
-            <strong>整本内容净化</strong>
-            {!configCollapsed && (
-              <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2 }}>
-                自动识别网站水印、章末求票、作者的话与章首重复章名；正文同行括号内的杂项仅剥离括号片段、保留正文。
-              </div>
-            )}
-          </div>
-
-          <div className="row" style={{ gap: 8 }}>
+      <PageHeader
+        guide={FEATURE_GUIDES.cleanup}
+        actions={
+          <>
             {preview && (
               <button
                 type="button"
@@ -681,12 +675,12 @@ export const CleanupView: React.FC<Props> = ({ onNotify }) => {
             )}
             <button
               type="button"
-              className={scanIsPrimary ? "btn btn-primary" : "btn"}
+              className={scanIsPrimary ? "btn btn-sm btn-primary" : "btn btn-sm"}
               disabled={scanning || applying || !hasSource}
               onClick={() => runScan()}
               title={rulesDirty ? "规则或文件已变更，点击重新扫描生效" : undefined}
             >
-              <Search size={14} />{" "}
+              <Search size={13} />{" "}
               {scanning
                 ? "扫描中…"
                 : !preview
@@ -697,11 +691,11 @@ export const CleanupView: React.FC<Props> = ({ onNotify }) => {
             </button>
             <button
               type="button"
-              className={cleanIsPrimary ? "btn btn-primary" : "btn"}
+              className={cleanIsPrimary ? "btn btn-sm btn-primary" : "btn btn-sm"}
               disabled={applying || !canExecuteClean}
               onClick={() => setShowConfirm(true)}
             >
-              <Eraser size={14} />{" "}
+              <Eraser size={13} />{" "}
               {applying
                 ? "清理写入中…"
                 : selectedSummary.totalActions > 0
@@ -710,8 +704,10 @@ export const CleanupView: React.FC<Props> = ({ onNotify }) => {
                   : `清理已选 ${selectedSummary.totalActions} 处（${selectedSummary.affectedChapters} 章）`
                 : "清理已选条目"}
             </button>
-          </div>
-        </div>
+          </>
+        }
+      />
+      <div className="card" style={{ display: "flex", flexDirection: "column", gap: 10, flexShrink: 0 }}>
 
         {configCollapsed ? (
           <div className="cleanup-config-summary">
@@ -776,7 +772,6 @@ export const CleanupView: React.FC<Props> = ({ onNotify }) => {
                   type="button"
                   className={`rpl-opt-chip${siteWatermark ? " active" : ""}`}
                   onClick={() => setSiteWatermark((v) => !v)}
-                  title="全章扫描网址域名、书城水印、无弹窗与防盗提示"
                 >
                   网站水印与网址
                 </button>
@@ -784,7 +779,6 @@ export const CleanupView: React.FC<Props> = ({ onNotify }) => {
                   type="button"
                   className={`rpl-opt-chip${ticketBeg ? " active" : ""}`}
                   onClick={() => setTicketBeg((v) => !v)}
-                  title="仅扫描每章最后 5 段：求月票、求推荐票、求订阅、感谢打赏等"
                 >
                   求月票 / 打赏 / 催订
                 </button>
@@ -792,7 +786,6 @@ export const CleanupView: React.FC<Props> = ({ onNotify }) => {
                   type="button"
                   className={`rpl-opt-chip${authorNote ? " active" : ""}`}
                   onClick={() => setAuthorNote((v) => !v)}
-                  title="仅扫描每章开头前 3 段与末尾后 5 段：PS、作者有话说、书友群、请假、推书、本章完等"
                 >
                   作者的话 / 书友群
                 </button>
@@ -800,7 +793,6 @@ export const CleanupView: React.FC<Props> = ({ onNotify }) => {
                   type="button"
                   className={`rpl-opt-chip${dividerTail ? " active" : ""}`}
                   onClick={() => setDividerTail((v) => !v)}
-                  title="仅扫描每章最后 5 段：成排 === / --- / *** 分隔线及其后短尾注"
                 >
                   章末分隔线
                 </button>
@@ -829,7 +821,6 @@ export const CleanupView: React.FC<Props> = ({ onNotify }) => {
                     color: "var(--ink)",
                     userSelect: "none",
                   }}
-                  title="仅检查紧邻章节标题后的重复章名（空括号、尾注、章号变体或裸副标题重复），自动保留更完整干净的一行"
                 >
                   <input
                     type="checkbox"
@@ -855,7 +846,6 @@ export const CleanupView: React.FC<Props> = ({ onNotify }) => {
                     color: "var(--ink)",
                     userSelect: "none",
                   }}
-                  title="默认关闭；开启后整块清除首个正文标题（含序章、序言、楔子、引子、前言、第X章等）之前的全部内容"
                 >
                   <input
                     type="checkbox"
@@ -882,7 +872,6 @@ export const CleanupView: React.FC<Props> = ({ onNotify }) => {
                       color: "var(--ink)",
                       userSelect: "none",
                     }}
-                    title="仅缩短被清理行上下紧邻的连续空行，正文其他位置的空行不受影响"
                   >
                     <input
                       type="checkbox"
@@ -1533,6 +1522,7 @@ export const CleanupView: React.FC<Props> = ({ onNotify }) => {
         onConfirm={handleConfirmCleanup}
         onCancel={() => setShowConfirm(false)}
       />
+
     </div>
   );
 };

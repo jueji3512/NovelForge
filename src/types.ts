@@ -378,3 +378,46 @@ export interface CleanupContextPreview {
   total_lines: number;
   lines: CleanupContextLine[];
 }
+
+export type ConvertPreset = "t2s" | "tw2sp" | "hk2s" | "s2t" | "s2twp" | "s2hk";
+
+export interface ConvertOptions {
+  preset: ConvertPreset;
+  include_heading: boolean;
+  convert_filename: boolean;
+  preserve_terms: string[];
+}
+
+export interface ConvertFilePreview {
+  path: string;
+  file_name: string;
+  new_file_name?: string;
+  changed_lines: number;
+  changed_chars: number;
+}
+
+export interface ConvertPreview {
+  total_files_scanned: number;
+  matched_files: number;
+  total_changed_lines: number;
+  total_changed_chars: number;
+  rename_count: number;
+  elapsed_ms: number;
+  files: ConvertFilePreview[];
+}
+
+export interface ConvertDiffPair {
+  line_no: number;
+  old_text: string;
+  new_text: string;
+}
+
+export interface ConvertFilePage {
+  path: string;
+  file_name: string;
+  total_changed_lines: number;
+  page: number;
+  total_pages: number;
+  page_size: number;
+  items: ConvertDiffPair[];
+}

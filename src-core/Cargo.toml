@@ -7,6 +7,7 @@ description = "NovelForge 核心引擎：高性能小说章节检测、批量格
 [dependencies]
 clap = { version = "4", features = ["derive"] }
 encoding_rs = "0.8"
+ferrous-opencc = "0.4.0"
 hex = "0.4"
 rayon = "1"
 regex = "1"

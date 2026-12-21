@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Check, Eye, Plus, RotateCcw, Save, Sparkles, Trash2, X } from "lucide-react";
 import { api } from "../api";
 import { ConfirmModal } from "./ConfirmModal";
+import { SegmentedControl } from "./SegmentedControl";
 import type {
   FormatOptions,
   FormatPresetItem,
@@ -768,29 +769,16 @@ export const FormatPresetModal: React.FC<Props> = ({
 
                 <div style={{ display: "flex", flexDirection: "column", gap: 8, paddingBottom: 8, borderBottom: "1px solid var(--border)" }}>
                   <div className="switch-title">章节内章名策略</div>
-                  <div className="segmented" style={{ alignSelf: "flex-start" }}>
-                    <button
-                      type="button"
-                      className={`seg-btn ${(draft.heading_policy ?? "keep") === "keep" ? "active" : ""}`}
-                      onClick={() => updateField("heading_policy", "keep")}
-                    >
-                      保留原章名（仅保护首行）
-                    </button>
-                    <button
-                      type="button"
-                      className={`seg-btn ${draft.heading_policy === "normalize" ? "active" : ""}`}
-                      onClick={() => updateField("heading_policy", "normalize")}
-                    >
-                      按规范统一章名
-                    </button>
-                    <button
-                      type="button"
-                      className={`seg-btn ${draft.heading_policy === "plain_body" ? "active" : ""}`}
-                      onClick={() => updateField("heading_policy", "plain_body")}
-                    >
-                      纯正文（无章名）
-                    </button>
-                  </div>
+                  <SegmentedControl
+                    style={{ alignSelf: "flex-start" }}
+                    value={draft.heading_policy ?? "keep"}
+                    onChange={(val) => updateField("heading_policy", val)}
+                    options={[
+                      { value: "keep", label: "保留原章名（仅保护首行）" },
+                      { value: "normalize", label: "按规范统一章名" },
+                      { value: "plain_body", label: "纯正文（无章名）" },
+                    ]}
+                  />
                   {draft.heading_policy === "normalize" && (
                     <div className="row" style={{ gap: 8, flexWrap: "wrap", paddingTop: 2 }}>
                       <select
@@ -840,42 +828,24 @@ export const FormatPresetModal: React.FC<Props> = ({
                 <span>输出编码与换行符</span>
               </div>
               <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
-                <div className="segmented">
-                  {(
-                    [
-                      { val: "utf8", label: "UTF-8" },
-                      { val: "utf8_bom", label: "UTF-8 BOM" },
-                      { val: "gb18030", label: "GB18030" },
-                    ] as { val: OutputEncoding; label: string }[]
-                  ).map((item) => (
-                    <button
-                      key={item.val}
-                      type="button"
-                      className={`seg-btn ${draft.encoding === item.val ? "active" : ""}`}
-                      onClick={() => updateField("encoding", item.val)}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
+                <SegmentedControl<OutputEncoding>
+                  value={draft.encoding}
+                  onChange={(val) => updateField("encoding", val)}
+                  options={[
+                    { value: "utf8", label: "UTF-8" },
+                    { value: "utf8_bom", label: "UTF-8 BOM" },
+                    { value: "gb18030", label: "GB18030" },
+                  ]}
+                />
 
-                <div className="segmented">
-                  {(
-                    [
-                      { val: "crlf", label: "Windows CRLF" },
-                      { val: "lf", label: "Unix LF" },
-                    ] as { val: LineEnding; label: string }[]
-                  ).map((item) => (
-                    <button
-                      key={item.val}
-                      type="button"
-                      className={`seg-btn ${draft.line_ending === item.val ? "active" : ""}`}
-                      onClick={() => updateField("line_ending", item.val)}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
+                <SegmentedControl<LineEnding>
+                  value={draft.line_ending}
+                  onChange={(val) => updateField("line_ending", val)}
+                  options={[
+                    { value: "crlf", label: "Windows CRLF" },
+                    { value: "lf", label: "Unix LF" },
+                  ]}
+                />
               </div>
             </div>
           </div>
@@ -883,46 +853,31 @@ export const FormatPresetModal: React.FC<Props> = ({
           {/* 右栏：实时排版预览舞台 */}
           <div className="preset-studio-preview">
             <div className="preview-toolbar">
-              <div className="segmented">
-                <button
-                  type="button"
-                  className={`seg-btn ${sourceKind === "sample" ? "active" : ""}`}
-                  onClick={() => setSourceKind("sample")}
-                >
-                  示例样文
-                </button>
-                <button
-                  type="button"
-                  className={`seg-btn ${sourceKind === "chapter" ? "active" : ""}`}
-                  disabled={!activeChapterPath}
-                  title={
-                    activeChapterPath
+              <SegmentedControl
+                value={sourceKind}
+                onChange={setSourceKind}
+                options={[
+                  { value: "sample", label: "示例样文" },
+                  {
+                    value: "chapter",
+                    label: "当前章节",
+                    disabled: !activeChapterPath,
+                    title: activeChapterPath
                       ? `预览当前选中章节：${activeChapterTitle ?? ""}`
-                      : "先在工作台打开并选中章节后可预览真实章节"
-                  }
-                  onClick={() => setSourceKind("chapter")}
-                >
-                  当前章节
-                </button>
-              </div>
+                      : "先在工作台打开并选中章节后可预览真实章节",
+                  },
+                ]}
+              />
 
               <div className="row" style={{ gap: 6 }}>
-                <div className="segmented">
-                  <button
-                    type="button"
-                    className={`seg-btn ${viewMode === "formatted" ? "active" : ""}`}
-                    onClick={() => setViewMode("formatted")}
-                  >
-                    实时效果
-                  </button>
-                  <button
-                    type="button"
-                    className={`seg-btn ${viewMode === "compare" ? "active" : ""}`}
-                    onClick={() => setViewMode("compare")}
-                  >
-                    前后对比
-                  </button>
-                </div>
+                <SegmentedControl
+                  value={viewMode}
+                  onChange={setViewMode}
+                  options={[
+                    { value: "formatted", label: "实时效果" },
+                    { value: "compare", label: "前后对比" },
+                  ]}
+                />
 
                 <button
                   type="button"

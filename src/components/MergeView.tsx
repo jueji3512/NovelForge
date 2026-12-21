@@ -20,6 +20,8 @@ import {
   Undo2,
 } from "lucide-react";
 import { api } from "../api";
+import { FEATURE_GUIDES } from "../data/featureGuides";
+import { PageHeader } from "./PageHeader";
 import { Pagination } from "./Pagination";
 import { PreviewSkeleton } from "./PreviewSkeleton";
 import type {
@@ -253,7 +255,7 @@ export const MergeView: React.FC<Props> = ({
   const [includeToc, setIncludeToc] = useState(false);
   const [missingHeadingMode, setMissingHeadingMode] = useState<"filename" | "omit">("filename");
   const [headingAfterBlanks, setHeadingAfterBlanks] = useState<number>(1);
-  const [chapterGapBlanks, setChapterGapBlanks] = useState<number>(2);
+  const [chapterGapBlanks, setChapterGapBlanks] = useState<number>(1);
   const [dividerPreset, setDividerPreset] = useState<string>("none");
   const [customDivider, setCustomDivider] = useState("");
   const [exportFormat, setExportFormat] = useState<"txt">("txt");
@@ -1329,7 +1331,98 @@ export const MergeView: React.FC<Props> = ({
 
   return (
     <div className="merge-studio">
-      {/* 顶部 2 步进度条 */}
+      <PageHeader
+        guide={FEATURE_GUIDES.merge}
+        actions={
+          step === 1 ? (
+            <>
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={rightItems.length === 0}
+                onClick={handleMoveAllToLeft}
+                title="将右侧所有章节移回左侧重新编排"
+              >
+                <Undo2 size={13} /> 全部移回
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={handleAutoPartition}
+                title="重置为默认智能分列：序章与正文章节按章号入右栏，番外与未识别归左栏"
+              >
+                {resetFlash ? <Check size={13} /> : <Sparkles size={13} />}
+                {resetFlash ? "已重置" : "重置分列"}
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                disabled={rightItems.length === 0}
+                onClick={handleGoToStep2}
+              >
+                下一步：分隔与导出 <ArrowRight size={13} />
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setStep(1)}
+              >
+                <ArrowLeft size={13} /> 返回调整顺序
+              </button>
+              <div className="split-btn">
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary split-btn-main"
+                  disabled={building || rightReports.length === 0 || blockedInRight.length > 0}
+                  onClick={handleBuild}
+                >
+                  <BookOpenCheck size={14} />
+                  {building ? "正在生成整本…" : `生成整本（${rightReports.length} 章）`}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary split-btn-caret"
+                  onClick={() => setShowFormatMenu((v) => !v)}
+                  title="选择导出格式"
+                  aria-expanded={showFormatMenu}
+                >
+                  <span>{exportFormat.toUpperCase()}</span>
+                  <ChevronDown size={13} />
+                </button>
+
+                {showFormatMenu && (
+                  <div className="split-btn-menu is-down">
+                    <div className="split-btn-menu-title">导出格式</div>
+                    <button
+                      type="button"
+                      className={`split-btn-item ${exportFormat === "txt" ? "active" : ""}`}
+                      onClick={() => {
+                        setExportFormat("txt");
+                        setShowFormatMenu(false);
+                      }}
+                    >
+                      <span>TXT 纯文本（UTF-8）</span>
+                      <Check size={13} />
+                    </button>
+                    <button type="button" className="split-btn-item" disabled>
+                      <span>DOCX Word 文档</span>
+                      <span className="split-soon-tag">即将支持</span>
+                    </button>
+                    <button type="button" className="split-btn-item" disabled>
+                      <span>EPUB 电子书</span>
+                      <span className="split-soon-tag">即将支持</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </>
+          )
+        }
+      />
+      {/* 顶部 2 步进度条（纯粹的步骤导航 + 轻量行内状态胶囊） */}
       <div className="step-bar">
         <div className="step-pills">
           <button
@@ -1363,64 +1456,55 @@ export const MergeView: React.FC<Props> = ({
           </button>
         </div>
 
-        <div className="row" style={{ gap: 8 }}>
-          {step === 1 ? (
-            <>
-              {rightItems.length > 0 && step2NoticeSections.length > 0 && (() => {
-                const hasWarn = rightSequenceAnomalies.length > 0;
-                const totalCount = rightSequenceAnomalies.length + step2InfoItems.length;
-                return (
-                  <ModernTooltip
-                    placement="bottom-right"
-                    variant="default"
-                    width={330}
-                    content={
-                      <div className="step-notice-tooltip">
-                        {step2NoticeSections.map((sec, sIdx) => (
-                          <div key={sIdx} className={`step-notice-group is-${sec.tone}`}>
-                            <div className="step-notice-group-title">
-                              {sec.tone === "warn" ? <AlertTriangle size={13} /> : <Info size={13} />}
-                              <span>{sec.title}</span>
-                            </div>
-                            <ul className="step-notice-group-list">
-                              {sec.items.map((msg, i) => (
-                                <li key={i}>{msg}</li>
-                              ))}
-                            </ul>
-                          </div>
-                        ))}
+        {step === 1 && rightItems.length > 0 && step2NoticeSections.length > 0 && (() => {
+          const hasWarn = rightSequenceAnomalies.length > 0;
+          const totalCount = rightSequenceAnomalies.length + step2InfoItems.length;
+          return (
+            <div className="step-bar-actions">
+              <ModernTooltip
+                placement="bottom-right"
+                variant="default"
+                width={330}
+                content={
+                  <div className="step-notice-tooltip">
+                    {step2NoticeSections.map((sec, sIdx) => (
+                      <div key={sIdx} className={`step-notice-group is-${sec.tone}`}>
+                        <div className="step-notice-group-title">
+                          {sec.tone === "warn" ? <AlertTriangle size={13} /> : <Info size={13} />}
+                          <span>{sec.title}</span>
+                        </div>
+                        <ul className="step-notice-group-list">
+                          {sec.items.map((msg, i) => (
+                            <li key={i}>{msg}</li>
+                          ))}
+                        </ul>
                       </div>
-                    }
-                  >
-                    <span
-                      className={`step-notice-trigger ${hasWarn ? "is-warn" : "is-info"}`}
-                      aria-label={hasWarn ? `查看 ${totalCount} 项提醒` : `查看 ${totalCount} 项提示`}
-                    >
-                      {hasWarn ? <AlertTriangle size={13} /> : <Info size={13} />}
-                      <span>{hasWarn ? `${totalCount} 项提醒` : `${totalCount} 项提示`}</span>
-                    </span>
-                  </ModernTooltip>
-                );
-              })()}
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={rightItems.length === 0}
-                onClick={handleGoToStep2}
+                    ))}
+                  </div>
+                }
               >
-                下一步：分隔与导出 <ArrowRight size={14} />
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              className="btn"
-              onClick={() => setStep(1)}
-            >
-              <ArrowLeft size={14} /> 返回调整顺序
-            </button>
-          )}
-        </div>
+                <span
+                  className={`step-notice-trigger ${hasWarn ? "is-warn" : "is-info"}`}
+                  aria-label={hasWarn ? `查看 ${totalCount} 项提醒` : `查看 ${totalCount} 项提示`}
+                >
+                  <span className="step-notice-dot" aria-hidden="true" />
+                  <span>{hasWarn ? `${totalCount} 项提醒` : `${totalCount} 项提示`}</span>
+                </span>
+              </ModernTooltip>
+            </div>
+          );
+        })()}
+        {step === 2 && (
+          <div className="step-bar-actions">
+            <span className="muted" style={{ fontSize: 12.5 }}>
+              共 <strong>{rightReports.length}</strong> 章 · 正文约{" "}
+              <strong style={{ fontVariantNumeric: "tabular-nums" }}>
+                {totalRightWords.toLocaleString()}
+              </strong>{" "}
+              字
+            </span>
+          </div>
+        )}
       </div>
 
       {step === 1 ? (
@@ -1577,8 +1661,11 @@ export const MergeView: React.FC<Props> = ({
             </div>
           </div>
 
-          {/* 底部居中常驻悬浮工具栏：未选时仅显示常驻快捷操作，选中后展开批量插位/移入，绝不挤压上方双栏 */}
-          <div className={`arrange-dock ${selSide && selPaths.size > 0 ? "has-selection" : ""}`}>
+          {/* 底部居中多选上下文悬浮栏：仅在勾选章节时平滑浮现，平时隐藏不遮挡列表与空态 */}
+          <div
+            className={`arrange-dock ${selSide && selPaths.size > 0 ? "has-selection" : ""}`}
+            aria-hidden={!(selSide && selPaths.size > 0)}
+          >
             {selSide && selPaths.size > 0 && (
               <>
                 <span className="floating-dock-count">
@@ -1677,29 +1764,8 @@ export const MergeView: React.FC<Props> = ({
                 >
                   取消
                 </button>
-
-                <div className="floating-dock-divider" />
               </>
             )}
-
-            <button
-              type="button"
-              className="btn btn-sm"
-              disabled={rightItems.length === 0}
-              onClick={handleMoveAllToLeft}
-              title="将右侧所有章节移回左侧重新编排"
-            >
-              <Undo2 size={13} /> 全部移回
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={handleAutoPartition}
-              title="重置为默认智能分列：序章与正文章节按章号入右栏，番外与未识别归左栏"
-            >
-              {resetFlash ? <Check size={13} /> : <Sparkles size={13} />}
-              {resetFlash ? "已重置" : "重置分列"}
-            </button>
           </div>
 
           {/* 跟随鼠标的丝滑拖拽胶囊（按全局 --app-zoom 换算坐标，缩放后也紧贴指针） */}
@@ -1792,8 +1858,8 @@ export const MergeView: React.FC<Props> = ({
                         value={String(chapterGapBlanks)}
                         onChange={(v) => setChapterGapBlanks(Number(v))}
                         options={[
-                          { value: "1", label: "空 1 行" },
-                          { value: "2", label: "空 2 行（推荐）" },
+                          { value: "1", label: "空 1 行（推荐）" },
+                          { value: "2", label: "空 2 行" },
                           { value: "3", label: "空 3 行" },
                         ]}
                       />
@@ -1903,66 +1969,6 @@ export const MergeView: React.FC<Props> = ({
                   )}
                 </div>
               </div>
-
-              {/* 底部固定生成区 */}
-              <div className="merge-config-footer">
-                <div className="row-between" style={{ marginBottom: 8 }}>
-                  <span className="muted" style={{ fontSize: 12.5 }}>
-                    共 <strong>{rightReports.length}</strong> 章 · 正文约{" "}
-                    <strong style={{ fontVariantNumeric: "tabular-nums" }}>
-                      {totalRightWords.toLocaleString()}
-                    </strong>{" "}
-                    字
-                  </span>
-                </div>
-
-                <div className="split-btn" style={{ width: "100%" }}>
-                  <button
-                    type="button"
-                    className="btn btn-primary split-btn-main"
-                    style={{ flex: 1, justifyContent: "center" }}
-                    disabled={building || rightReports.length === 0 || blockedInRight.length > 0}
-                    onClick={handleBuild}
-                  >
-                    <BookOpenCheck size={15} />
-                    {building ? "正在生成整本…" : `生成整本（${rightReports.length} 章）`}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-primary split-btn-caret"
-                    onClick={() => setShowFormatMenu((v) => !v)}
-                    title="选择导出格式"
-                  >
-                    <span>{exportFormat.toUpperCase()}</span>
-                    <ChevronUp size={13} />
-                  </button>
-
-                  {showFormatMenu && (
-                    <div className="split-btn-menu">
-                      <div className="split-btn-menu-title">导出格式</div>
-                      <button
-                        type="button"
-                        className={`split-btn-item ${exportFormat === "txt" ? "active" : ""}`}
-                        onClick={() => {
-                          setExportFormat("txt");
-                          setShowFormatMenu(false);
-                        }}
-                      >
-                        <span>TXT 纯文本（UTF-8）</span>
-                        <Check size={13} />
-                      </button>
-                      <button type="button" className="split-btn-item" disabled>
-                        <span>DOCX Word 文档</span>
-                        <span className="split-soon-tag">即将支持</span>
-                      </button>
-                      <button type="button" className="split-btn-item" disabled>
-                        <span>EPUB 电子书</span>
-                        <span className="split-soon-tag">即将支持</span>
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
             </div>
 
             {/* 右栏：整本连续分页实时预览阅读器 */}
@@ -1979,11 +1985,13 @@ export const MergeView: React.FC<Props> = ({
                 </div>
 
                 <div className="merge-preview-pager">
-                  <select
-                    className="merge-preview-jump"
-                    value={activeChapterAnchorIndex}
-                    onChange={(e) => {
-                      const val = Number(e.target.value);
+                  <ModernSelect
+                    minWidth={180}
+                    maxWidth={250}
+                    align="right"
+                    value={String(activeChapterAnchorIndex)}
+                    onChange={(v) => {
+                      const val = Number(v);
                       if (val === 0) {
                         setPreviewPage(1);
                         return;
@@ -1991,15 +1999,14 @@ export const MergeView: React.FC<Props> = ({
                       const anchor = previewData?.chapter_anchors.find((a) => a.index === val);
                       if (anchor) setPreviewPage(anchor.page);
                     }}
-                    title="按章节快速跳转到对应页"
-                  >
-                    <option value={0}>书首（第 1 页）</option>
-                    {(previewData?.chapter_anchors ?? []).map((a) => (
-                      <option key={a.index} value={a.index}>
-                        {a.index}. {a.title}（P{a.page}）
-                      </option>
-                    ))}
-                  </select>
+                    options={[
+                      { value: "0", label: "书首（第 1 页）" },
+                      ...(previewData?.chapter_anchors ?? []).map((a) => ({
+                        value: String(a.index),
+                        label: `${a.title}（P${a.page}）`,
+                      })),
+                    ]}
+                  />
                 </div>
               </div>
 

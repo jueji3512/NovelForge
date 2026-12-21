@@ -1,15 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeftRight,
+  CaseSensitive,
   ChevronDown,
   ChevronRight,
   FileCheck2,
   FolderOpen,
+  ListFilter,
+  Regex,
   Search,
 } from "lucide-react";
 import { api } from "../api";
+import { FEATURE_GUIDES } from "../data/featureGuides";
 import type { ChapterReport, ReplacePreview } from "../types";
 import { ConfirmModal } from "./ConfirmModal";
+import { PageHeader } from "./PageHeader";
 
 interface Props {
   allReports: ChapterReport[];
@@ -49,7 +54,6 @@ export const ReplaceView: React.FC<Props> = ({
   const [showReplace, setShowReplace] = useState(false);
   const [useRegex, setUseRegex] = useState(false);
   const [caseSensitive, setCaseSensitive] = useState(true);
-  const [includeHeading, setIncludeHeading] = useState(false);
 
   const [preview, setPreview] = useState<ReplacePreview | null>(null);
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
@@ -64,8 +68,7 @@ export const ReplaceView: React.FC<Props> = ({
       repl: string,
       paths: string[],
       regex: boolean,
-      cs: boolean,
-      heading: boolean
+      cs: boolean
     ) => {
       if (!keyword || paths.length === 0) {
         setPreview(null);
@@ -81,7 +84,7 @@ export const ReplaceView: React.FC<Props> = ({
           replace_with: repl,
           use_regex: regex,
           case_sensitive: cs,
-          include_heading: heading,
+          include_heading: true,
         });
         setPreview(res);
         setExcludedPaths((prev) => {
@@ -116,12 +119,11 @@ export const ReplaceView: React.FC<Props> = ({
         effectivePreviewReplace,
         targetPaths,
         useRegex,
-        caseSensitive,
-        includeHeading
+        caseSensitive
       );
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [find, effectivePreviewReplace, targetPaths, useRegex, caseSensitive, includeHeading, runSearch]);
+  }, [find, effectivePreviewReplace, targetPaths, useRegex, caseSensitive, runSearch]);
 
   const includedFiles = useMemo(() => {
     if (!preview) return [];
@@ -164,7 +166,7 @@ export const ReplaceView: React.FC<Props> = ({
           replace_with: replaceWith,
           use_regex: useRegex,
           case_sensitive: caseSensitive,
-          include_heading: includeHeading,
+          include_heading: true,
         }
       );
       setShowReplaceConfirm(false);
@@ -307,32 +309,37 @@ export const ReplaceView: React.FC<Props> = ({
 
   if (!hasSource) {
     return (
-      <div className="hero-empty">
-        <div className="hero-icon">
-          <Search size={26} />
-        </div>
-        <div>
-          <h2 style={{ margin: "0 0 6px", fontSize: 19, fontWeight: 700 }}>
-            先打开书稿目录或章节文件，再开始批量查找
-          </h2>
-          <div style={{ color: "var(--muted)", fontSize: 13 }}>
-            支持跨章节检索人名、设定与关键词，需要时可展开替换一键修改
+      <div className="feature-page-shell">
+        <PageHeader guide={FEATURE_GUIDES.replace} />
+        <div className="hero-empty">
+          <div className="hero-icon">
+            <Search size={26} />
           </div>
-        </div>
-        <div className="row" style={{ marginTop: 4 }}>
-          <button className="btn btn-primary" onClick={onChooseFolder}>
-            <FolderOpen size={15} /> 打开书稿目录
-          </button>
-          <button className="btn" onClick={onChooseFiles}>
-            <FileCheck2 size={15} /> 手动多选文件
-          </button>
+          <div>
+            <h2 style={{ margin: "0 0 6px", fontSize: 19, fontWeight: 700 }}>
+              先打开书稿目录或章节文件，再开始批量查找
+            </h2>
+            <div style={{ color: "var(--muted)", fontSize: 13 }}>
+              支持跨章节检索人名、设定与关键词，需要时可展开替换一键修改
+            </div>
+          </div>
+          <div className="row" style={{ marginTop: 4 }}>
+            <button className="btn btn-primary" onClick={onChooseFolder}>
+              <FolderOpen size={15} /> 打开书稿目录
+            </button>
+            <button className="btn" onClick={onChooseFiles}>
+              <FileCheck2 size={15} /> 手动多选文件
+            </button>
+          </div>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="replace-layout">
+    <div className="feature-page-shell">
+      <PageHeader guide={FEATURE_GUIDES.replace} />
+      <div className="replace-layout">
       {/* 左栏：类 VS Code 折叠式查找/替换面板 + 命中文件列表 */}
       <div className="card replace-sidebar">
         <div className="replace-search-group">
@@ -362,12 +369,101 @@ export const ReplaceView: React.FC<Props> = ({
                         effectivePreviewReplace,
                         targetPaths,
                         useRegex,
-                        caseSensitive,
-                        includeHeading
+                        caseSensitive
                       );
                     }
                   }}
                 />
+                <div className="search-field-toggles">
+                  <button
+                    type="button"
+                    className={`search-field-toggle ${caseSensitive ? "active" : ""}`}
+                    onClick={() => setCaseSensitive((v) => !v)}
+                    title="区分大小写"
+                    aria-label="区分大小写"
+                    aria-pressed={caseSensitive}
+                  >
+                    <CaseSensitive size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    className={`search-field-toggle ${useRegex ? "active" : ""}`}
+                    onClick={() => setUseRegex((v) => !v)}
+                    title="使用正则表达式"
+                    aria-label="使用正则表达式"
+                    aria-pressed={useRegex}
+                  >
+                    <Regex size={14} />
+                  </button>
+                  <div className="scope-popover-wrap">
+                    <button
+                      type="button"
+                      className={`search-field-toggle ${targetPaths.length < allReports.length || showScope ? "active" : ""}`}
+                      onClick={() => setShowScope((v) => !v)}
+                      title={
+                        targetPaths.length === allReports.length
+                          ? `查找范围：全书 (${allReports.length} 章)`
+                          : `查找范围：已选 ${targetPaths.length} / ${allReports.length} 章`
+                      }
+                      aria-label="查找范围"
+                      aria-expanded={showScope}
+                    >
+                      <ListFilter size={14} />
+                      {targetPaths.length < allReports.length && (
+                        <span className="search-scope-badge">{targetPaths.length}</span>
+                      )}
+                    </button>
+                    {showScope && (
+                      <div className="scope-popover-menu" style={{ right: 0, left: "auto", top: "calc(100% + 8px)" }}>
+                        <div className="row-between">
+                          <strong style={{ fontSize: 12.5 }}>查找范围（{targetPaths.length}/{allReports.length} 章）</strong>
+                          <div className="row" style={{ gap: 4 }}>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-ghost"
+                              onClick={() => setScopeSet(new Set(allReports.map((r) => r.path)))}
+                            >
+                              全书
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-ghost"
+                              onClick={() => setScopeSet(new Set())}
+                            >
+                              清空
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-ghost"
+                              onClick={() => setShowScope(false)}
+                            >
+                              完成
+                            </button>
+                          </div>
+                        </div>
+                        <div className="scope-popover-list">
+                          {allReports.map((r) => (
+                            <label key={r.path} className="scope-popover-item">
+                              <input
+                                type="checkbox"
+                                checked={scopeSet.has(r.path)}
+                                onChange={() => {
+                                  setScopeSet((prev) => {
+                                    const next = new Set(prev);
+                                    if (next.has(r.path)) next.delete(r.path);
+                                    else next.add(r.path);
+                                    return next;
+                                  });
+                                }}
+                              />
+                              <span className="ellipsis-cell">{r.file_name}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
 
               {showReplace && (
@@ -383,127 +479,40 @@ export const ReplaceView: React.FC<Props> = ({
               )}
             </div>
           </div>
-
-          <div className="row" style={{ gap: 6, flexWrap: "wrap", paddingLeft: 30 }}>
-            <button
-              type="button"
-              className={`rpl-opt-chip ${caseSensitive ? "active" : ""}`}
-              onClick={() => setCaseSensitive((v) => !v)}
-            >
-              区分大小写
-            </button>
-            <button
-              type="button"
-              className={`rpl-opt-chip ${useRegex ? "active" : ""}`}
-              onClick={() => setUseRegex((v) => !v)}
-            >
-              正则匹配
-            </button>
-            <button
-              type="button"
-              className={`rpl-opt-chip ${includeHeading ? "active" : ""}`}
-              onClick={() => setIncludeHeading((v) => !v)}
-            >
-              包含章名
-            </button>
-          </div>
         </div>
 
         {error && <div className="alert-banner alert-banner-bad">{error}</div>}
 
-        {/* 独立检索范围 + 命中统计 */}
-        <div className="row-between" style={{ paddingTop: 4, gap: 6 }}>
-          <div className="row" style={{ gap: 6 }}>
-            <div className="scope-popover-wrap">
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => setShowScope((v) => !v)}
-                title="批量查找独立范围（默认全书，与批量格式化勾选互不影响）"
-              >
-                {targetPaths.length === allReports.length
-                  ? `范围：全书 (${allReports.length} 章) ▾`
-                  : `范围：${targetPaths.length} / ${allReports.length} 章 ▾`}
-              </button>
-              {showScope && (
-                <div className="scope-popover-menu" style={{ left: 0, right: "auto" }}>
-                  <div className="row-between">
-                    <strong style={{ fontSize: 12.5 }}>查找独立范围</strong>
-                    <div className="row" style={{ gap: 4 }}>
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-ghost"
-                        onClick={() => setScopeSet(new Set(allReports.map((r) => r.path)))}
-                      >
-                        全书
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-ghost"
-                        onClick={() => setScopeSet(new Set())}
-                      >
-                        清空
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-ghost"
-                        onClick={() => setShowScope(false)}
-                      >
-                        完成
-                      </button>
-                    </div>
-                  </div>
-                  <div className="scope-popover-list">
-                    {allReports.map((r) => (
-                      <label key={r.path} className="scope-popover-item">
-                        <input
-                          type="checkbox"
-                          checked={scopeSet.has(r.path)}
-                          onChange={() => {
-                            setScopeSet((prev) => {
-                              const next = new Set(prev);
-                              if (next.has(r.path)) next.delete(r.path);
-                              else next.add(r.path);
-                              return next;
-                            });
-                          }}
-                        />
-                        <span className="ellipsis-cell">{r.file_name}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
+        {/* 命中统计与批量勾选（仅在检索中或有结果时显示） */}
+        {(loading || (find && preview)) && (
+          <div className="row-between" style={{ paddingTop: 2, gap: 6 }}>
             <span style={{ fontSize: 12, color: "var(--muted)" }}>
               {loading
                 ? "检索中…"
-                : !find
-                ? ""
                 : preview
                 ? `命中 ${preview.total_files_matched} 章 / ${preview.total_matches} 处`
                 : ""}
             </span>
+            {showReplace && preview && preview.files.length > 0 && (
+              <div className="row" style={{ gap: 2 }}>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  onClick={() => setExcludedPaths(new Set())}
+                >
+                  全选
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  onClick={() => setExcludedPaths(new Set(preview.files.map((f) => f.path)))}
+                >
+                  全不选
+                </button>
+              </div>
+            )}
           </div>
-          {showReplace && preview && preview.files.length > 0 && (
-            <div className="row" style={{ gap: 2 }}>
-              <button
-                type="button"
-                className="btn btn-sm btn-ghost"
-                onClick={() => setExcludedPaths(new Set())}
-              >
-                全选
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm btn-ghost"
-                onClick={() => setExcludedPaths(new Set(preview.files.map((f) => f.path)))}
-              >
-                全不选
-              </button>
-            </div>
-          )}
-        </div>
+        )}
 
         {/* 命中文件列表 */}
         <div className="table-wrap" style={{ marginTop: 4 }}>
@@ -513,7 +522,7 @@ export const ReplaceView: React.FC<Props> = ({
             </div>
           ) : targetPaths.length === 0 ? (
             <div style={{ padding: "28px 12px", textAlign: "center", color: "var(--warn)", fontSize: 12.5 }}>
-              当前未勾选任何章节，请点击「范围」勾选要检索的章节
+              当前未勾选任何章节，请点击搜索框右侧的筛选图标勾选要检索的章节
             </div>
           ) : preview && preview.files.length === 0 ? (
             <div style={{ padding: "28px 12px", textAlign: "center", color: "var(--muted)", fontSize: 12.5 }}>
@@ -630,6 +639,7 @@ export const ReplaceView: React.FC<Props> = ({
             </div>
           )}
         </div>
+      </div>
       </div>
 
       <ConfirmModal

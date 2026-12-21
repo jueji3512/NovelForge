@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import {
   AlertCircle,
+  ArrowRight,
   BookCopy,
   BookOpen,
   ChevronDown,
@@ -9,6 +10,7 @@ import {
   FileCheck2,
   FolderOpen,
   Info,
+  Languages,
   Layers,
   LayoutList,
   Moon,
@@ -28,16 +30,20 @@ import {
 import { api } from "./api";
 import { CleanupView } from "./components/CleanupView";
 import { ConfirmModal } from "./components/ConfirmModal";
+import { ConvertView } from "./components/ConvertView";
 import { DiffView } from "./components/DiffView";
 import { FormatPresetModal } from "./components/FormatPresetModal";
+import { FEATURE_GUIDES } from "./data/featureGuides";
 import { MergeView } from "./components/MergeView";
 import { ModernSelect } from "./components/ModernSelect";
 import { ModernTooltip } from "./components/ModernTooltip";
+import { PageHeader } from "./components/PageHeader";
 import { Pagination } from "./components/Pagination";
 import { PreviewSkeleton } from "./components/PreviewSkeleton";
 import { QuickFixModal } from "./components/QuickFixModal";
 import { RenameModal } from "./components/RenameModal";
 import { ReplaceView } from "./components/ReplaceView";
+import { SegmentedControl } from "./components/SegmentedControl";
 import { SplitterView } from "./components/SplitterView";
 import {
   DEFAULT_PRESETS,
@@ -50,7 +56,7 @@ import {
 } from "./types";
 import { compareChineseNatural } from "./utils/naturalSort";
 
-type NavTab = "workbench" | "replace" | "cleanup" | "merge" | "splitter";
+type NavTab = "hub" | "workbench" | "replace" | "convert" | "cleanup" | "merge" | "splitter";
 type FilterKind = "all" | "error" | "changed" | "ok" | "heading";
 type WorkbenchViewMode = "list" | "group";
 type WorkbenchSortMode = "name" | "mtime" | "words" | "issues";
@@ -58,7 +64,7 @@ type GroupKey = "error" | "changed" | "ok";
 type InspectorTab = "diff" | "issues";
 
 export default function App() {
-  const [tab, setTab] = useState<NavTab>("workbench");
+  const [tab, setTab] = useState<NavTab>("hub");
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>("issues");
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     return localStorage.getItem("novelforge_theme") === "dark" ? "dark" : "light";
@@ -285,6 +291,9 @@ export default function App() {
   }, [activeReport, scanMode, options, inspectorTab]);
 
   useEffect(() => {
+    if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) {
+      return;
+    }
     let disposed = false;
     let unlisten: (() => void) | undefined;
     getCurrentWebview()
@@ -303,7 +312,7 @@ export default function App() {
             setDefaultOutput(`${firstParent}\\所选章节合订本.txt`);
             notify(`已拖入 ${paths.length} 个文件`);
           }
-          setTab("workbench");
+          setTab("hub");
         }
       })
       .then((fn) => {
@@ -325,6 +334,9 @@ export default function App() {
     if (!dir) return;
     setManualFiles(null);
     setSourceDir(dir);
+    if (tab === "splitter" || tab === "cleanup") {
+      setTab("hub");
+    }
   };
 
   const handleChooseFiles = async () => {
@@ -334,6 +346,9 @@ export default function App() {
     setManualFiles(files);
     const firstParent = files[0].replace(/[\\/][^\\/]+$/, "");
     setDefaultOutput(`${firstParent}\\所选章节合订本.txt`);
+    if (tab === "splitter" || tab === "cleanup") {
+      setTab("hub");
+    }
   };
 
   const handleClearSource = () => {
@@ -347,8 +362,8 @@ export default function App() {
     setDefaultOutput("");
     setSearchQuery("");
     setFilterKind("all");
-    if (tab === "replace" || tab === "merge") {
-      setTab("workbench");
+    if (tab === "workbench" || tab === "replace" || tab === "convert" || tab === "merge") {
+      setTab("hub");
     }
   };
 
@@ -403,6 +418,15 @@ export default function App() {
   const selectedPaths = useMemo(() => selectedReports.map((r) => r.path), [selectedReports]);
   const allSelectedMergeable =
     selectedReports.length > 0 && selectedReports.every((r) => r.mergeable);
+
+  const hubTotalChars = useMemo(
+    () => orderedReports.reduce((sum, r) => sum + (r.counts?.with_punct ?? 0), 0),
+    [orderedReports]
+  );
+  const hubNeedsFormatCount = useMemo(
+    () => orderedReports.filter((r) => r.would_change || r.error_count > 0 || r.issues.length > 0).length,
+    [orderedReports]
+  );
 
   const getFileIssues = useCallback((r: ChapterReport): string[] => {
     const items: string[] = [];
@@ -598,11 +622,42 @@ export default function App() {
   const changeableCount = orderedReports.filter((r) => r.would_change).length;
   const blockedCount = orderedReports.filter((r) => !r.mergeable).length;
   const missingHeadingCount = orderedReports.filter((r) => r.heading === null && r.mergeable).length;
+  const manualFileNames = useMemo(() => {
+    if (!manualFiles || manualFiles.length === 0) return [];
+    return manualFiles.map((p) => {
+      const base = p.split(/[\\/]/).filter(Boolean).pop() ?? p;
+      return base.replace(/\.txt$/i, "");
+    });
+  }, [manualFiles]);
+
+  const clipName = (name: string, maxLen: number) =>
+    name.length > maxLen ? `${name.slice(0, maxLen)}…` : name;
+
+  const formatManualSummary = (maxItems: number, maxPerItem: number) => {
+    const total = manualFileNames.length;
+    if (total === 0) return "";
+    if (total === 1) return clipName(manualFileNames[0], maxPerItem + 8);
+    if (total <= maxItems) {
+      return manualFileNames.map((n) => clipName(n, maxPerItem)).join("、");
+    }
+    const shown = manualFileNames
+      .slice(0, maxItems)
+      .map((n) => clipName(n, maxPerItem))
+      .join("、");
+    return `${shown} 等 ${total} 个文件`;
+  };
+
   const bookDisplayName = sourceDir
     ? sourceDir.split(/[\\/]/).filter(Boolean).pop() ?? sourceDir
-    : manualFiles && manualFiles.length > 0
-      ? `已手动选择 ${manualFiles.length} 个文件`
-      : "";
+    : formatManualSummary(1, 10);
+
+  const hubDisplayName = sourceDir
+    ? sourceDir.split(/[\\/]/).filter(Boolean).pop() ?? sourceDir
+    : formatManualSummary(2, 14);
+
+  const fullSourceTooltip = sourceDir
+    ? sourceDir
+    : manualFileNames.join("\n");
 
   return (
     <div className="app-shell">
@@ -626,17 +681,19 @@ export default function App() {
           </button>
         </div>
 
-        {!sidebarCollapsed && <div className="nav-section-label">书稿工作台</div>}
+        {!sidebarCollapsed && <div className="nav-section-label">批量工作台</div>}
         <div className="sidebar-workbench-group">
           {sidebarCollapsed ? (
             <>
               <button
                 type="button"
-                className="nav-item"
-                onClick={handleChooseFolder}
+                className={`nav-item ${hasSource && tab === "hub" ? "active" : ""}`}
+                onClick={hasSource && tab !== "hub" ? () => setTab("hub") : handleChooseFolder}
                 title={
                   hasSource
-                    ? `当前书稿：${bookDisplayName}（共 ${orderedReports.length} 章，点击切换目录）`
+                    ? tab !== "hub"
+                      ? `返回工作台入口：${bookDisplayName}（共 ${orderedReports.length} 章）`
+                      : `当前书稿：${bookDisplayName}（共 ${orderedReports.length} 章，点击切换目录）`
                     : "打开书稿目录"
                 }
               >
@@ -645,7 +702,7 @@ export default function App() {
               <div className="sidebar-rail-inner-divider" />
             </>
           ) : (
-            <div className="book-source-card">
+            <div className={`book-source-card${hasSource && tab === "hub" ? " active" : ""}`}>
               {!hasSource ? (
                 <>
                   <button className="btn btn-primary btn-sm" style={{ width: "100%", justifyContent: "center" }} onClick={handleChooseFolder}>
@@ -658,9 +715,15 @@ export default function App() {
               ) : (
                 <>
                   <div className="row-between" style={{ gap: 4, alignItems: "center" }}>
-                    <div className="book-source-name" style={{ flex: 1, minWidth: 0 }} title={sourceDir ?? bookDisplayName}>
+                    <button
+                      type="button"
+                      className="book-source-name book-source-link"
+                      style={{ flex: 1, minWidth: 0 }}
+                      onClick={() => setTab("hub")}
+                      title={`${fullSourceTooltip}\n点击返回工作台功能入口`}
+                    >
                       {bookDisplayName}
-                    </div>
+                    </button>
                     <button
                       type="button"
                       className="btn btn-sm btn-ghost"
@@ -714,6 +777,14 @@ export default function App() {
             onClick={() => setTab("replace")}
           >
             <Replace size={17} /> {!sidebarCollapsed && "批量查找"}
+          </button>
+          <button
+            className={`nav-item ${hasSource && tab === "convert" ? "active" : ""}`}
+            disabled={!hasSource}
+            title={!hasSource ? "请先在上方选择书稿目录或文件" : sidebarCollapsed ? "简繁转换" : ""}
+            onClick={() => setTab("convert")}
+          >
+            <Languages size={17} /> {!sidebarCollapsed && "简繁转换"}
           </button>
           <button
             className={`nav-item ${hasSource && tab === "merge" ? "active" : ""}`}
@@ -793,38 +864,39 @@ export default function App() {
       </aside>
 
       <main className="main-area">
-        {/* 排版与整理专属顶部工具栏 */}
-        {tab === "workbench" && hasSource && (
-          <div className="top-header">
-            <div className="row" style={{ width: "100%", justifyContent: "space-between" }}>
-              <div className="row">
-                <div className="preset-combo" title={activePreset.description}>
-                  <ModernSelect
-                    prefix="格式标准"
-                    minWidth={172}
-                    value={activePreset.id}
-                    onChange={(id) => handleQuickSwitchPreset(id)}
-                    options={presetStore.presets.map((p) => ({
-                      value: p.id,
-                      label: p.name,
-                      hint: p.description,
-                    }))}
-                  />
-                  <button
-                    type="button"
-                    className="preset-combo-btn"
-                    onClick={() => setShowPresetStudio(true)}
-                    title="打开可视化预览与预设管理（新建 / 编辑 / 删除）"
-                  >
-                    <SlidersHorizontal size={14} /> 预览与编辑
-                  </button>
-                </div>
-                <div className="row" style={{ gap: 5 }}>
+        {/* 批量格式化统一顶栏 */}
+        {tab === "workbench" && (
+          <PageHeader
+            guide={FEATURE_GUIDES.format}
+            actions={
+              hasSource ? (
+                <>
+                  <div className="preset-combo" title={activePreset.description}>
+                    <ModernSelect
+                      prefix="格式标准"
+                      minWidth={168}
+                      value={activePreset.id}
+                      onChange={(id) => handleQuickSwitchPreset(id)}
+                      options={presetStore.presets.map((p) => ({
+                        value: p.id,
+                        label: p.name,
+                        hint: p.description,
+                      }))}
+                    />
+                    <button
+                      type="button"
+                      className="preset-combo-btn"
+                      onClick={() => setShowPresetStudio(true)}
+                      title="打开可视化预览与预设管理（新建 / 编辑 / 删除）"
+                    >
+                      <SlidersHorizontal size={14} /> 预览与编辑
+                    </button>
+                  </div>
                   <ModernSelect
                     prefix="章名"
                     value={scanMode}
                     onChange={(v) => setScanMode(v as ScanMode)}
-                    minWidth={142}
+                    minWidth={138}
                     options={[
                       {
                         value: "auto",
@@ -843,45 +915,162 @@ export default function App() {
                       },
                     ]}
                   />
-                  <ModernTooltip
-                    placement="bottom-right"
-                    width={320}
-                    content={
-                      <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
-                        <div style={{ fontWeight: 650, fontSize: 12.5 }}>章名识别说明</div>
-                        <div className="mtooltip-row">
-                          <span className="badge-dot" style={{ color: "var(--ok)", marginTop: 5 }} />
-                          <div>
-                            <strong>自动识别（默认）</strong>：按常见规则检测正文首行是否为章名（如第N章、Chapter、序章、番外等）。未识别出时会给出提醒，不拦截排版与导出。
-                          </div>
-                        </div>
-                        <div className="mtooltip-row">
-                          <span className="badge-dot" style={{ color: "var(--warn)", marginTop: 5 }} />
-                          <div>
-                            <strong>可能存在误判</strong>：若你的章名采用特殊/自定义写法，或正文首行本来就不写章名，请自行辨别并一键切换为「首行即章名」或「文件名即章名」。
-                          </div>
-                        </div>
-                        <div style={{ fontSize: 11.5, color: "var(--muted)", paddingTop: 2, borderTop: "1px solid var(--border)" }}>
-                          如遇到未覆盖的常见章名格式，欢迎随时发送反馈给我们补充识别规则。
-                        </div>
-                      </div>
-                    }
+                  <button
+                    className="btn btn-sm"
+                    disabled={scanning || !hasSource}
+                    onClick={() => runScan(sourceDir, manualFiles, scanMode, options, true)}
                   >
-                    <span className="info-trigger-icon" aria-label="章名识别说明">
-                      <Info size={14} />
-                    </span>
-                  </ModernTooltip>
+                    <RefreshCw size={13} /> {scanning ? "检查中…" : "重新检查"}
+                  </button>
+                </>
+              ) : undefined
+            }
+          />
+        )}
+
+        {tab === "hub" && (
+          !hasSource ? (
+            <div className="hero-empty">
+              <div className="hero-icon">
+                <Sparkles size={28} />
+              </div>
+              <div>
+                <h2 style={{ margin: "0 0 6px", fontSize: 20, fontWeight: 700 }}>
+                  拖入书稿目录或文件，开启批量工作台
+                </h2>
+                <div style={{ color: "var(--muted)", fontSize: 13.5 }}>
+                  批量格式化 · 跨章查找替换 · 简繁互转 · 整本合并导出，全流程纯本地高速处理
                 </div>
               </div>
-              <button
-                className="btn"
-                disabled={scanning || !hasSource}
-                onClick={() => runScan(sourceDir, manualFiles, scanMode, options, true)}
-              >
-                <RefreshCw size={14} /> {scanning ? "检查中…" : "重新检查"}
-              </button>
+              <div className="row" style={{ marginTop: 4 }}>
+                <button className="btn btn-primary" onClick={handleChooseFolder}>
+                  <FolderOpen size={15} /> 打开书稿目录
+                </button>
+                <button className="btn" onClick={handleChooseFiles}>
+                  <FileCheck2 size={15} /> 手动多选文件
+                </button>
+              </div>
+              <div className="hero-steps">
+                <div className="hero-step"><BookOpen size={14} /> 批量格式化</div>
+                <div className="hero-step"><Replace size={14} /> 批量查找替换</div>
+                <div className="hero-step"><Languages size={14} /> 简繁转换</div>
+                <div className="hero-step"><BookCopy size={14} /> 合并导出</div>
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="hub-stage">
+              <div className="card hub-banner">
+                <div className="hub-banner-left">
+                  <div className="hub-banner-icon">
+                    <Sparkles size={18} />
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <div className="hub-banner-title" title={fullSourceTooltip}>
+                      {hubDisplayName}
+                    </div>
+                    <div className="hub-banner-sub">
+                      {scanning
+                        ? "正在读取书稿信息…"
+                        : `已加载 ${orderedReports.length} 个文件 · 共 ${hubTotalChars >= 10000 ? `${(hubTotalChars / 10000).toFixed(1)} 万字` : `${hubTotalChars.toLocaleString()} 字`} · 请选择下方功能开始处理`}
+                    </div>
+                  </div>
+                </div>
+                <div className="row" style={{ gap: 6, flexShrink: 0 }}>
+                  <button type="button" className="btn btn-sm" onClick={handleChooseFolder}>
+                    <FolderOpen size={13} /> 切换目录
+                  </button>
+                  <button type="button" className="btn btn-sm" onClick={handleChooseFiles}>
+                    <FileCheck2 size={13} /> 重选文件
+                  </button>
+                  <button type="button" className="btn btn-sm btn-ghost" onClick={handleClearSource} title="取消选择当前书稿">
+                    <X size={13} /> 清空
+                  </button>
+                </div>
+              </div>
+
+              <div className="hub-grid">
+                <button type="button" className="hub-card" onClick={() => setTab("workbench")}>
+                  <div className="hub-card-top">
+                    <div className="hub-card-icon">
+                      <BookOpen size={20} />
+                    </div>
+                    <span className={`badge ${scanning ? "badge-muted" : hubNeedsFormatCount > 0 ? "badge-warn" : "badge-ok"}`}>
+                      {scanning ? "扫描中…" : hubNeedsFormatCount > 0 ? `${hubNeedsFormatCount} 章可优化` : "全部规范"}
+                    </span>
+                  </div>
+                  <div className="hub-card-title">批量格式化</div>
+                  <div className="hub-card-desc">
+                    批量检测引号、首行缩进、段间空行、章名规范与文件编码，支持逐章差异对照与一键排版。
+                  </div>
+                  <div className="hub-card-cta">
+                    <span>进入批量格式化</span>
+                    <ArrowRight size={14} className="hub-card-arrow" />
+                  </div>
+                </button>
+
+                <button type="button" className="hub-card" onClick={() => setTab("replace")}>
+                  <div className="hub-card-top">
+                    <div className="hub-card-icon">
+                      <Replace size={20} />
+                    </div>
+                    <span className="badge badge-info">支持正则</span>
+                  </div>
+                  <div className="hub-card-title">批量查找替换</div>
+                  <div className="hub-card-desc">
+                    跨多章高速全文检索，支持普通文本与正则表达式、上下文行号定位与安全批量替换。
+                  </div>
+                  <div className="hub-card-cta">
+                    <span>进入批量查找</span>
+                    <ArrowRight size={14} className="hub-card-arrow" />
+                  </div>
+                </button>
+
+                <button type="button" className="hub-card" onClick={() => setTab("convert")}>
+                  <div className="hub-card-top">
+                    <div className="hub-card-icon">
+                      <Languages size={20} />
+                    </div>
+                    <span className="badge badge-info">OpenCC 词库</span>
+                  </div>
+                  <div className="hub-card-title">简繁转换</div>
+                  <div className="hub-card-desc">
+                    内置 OpenCC 词组级词库，支持繁简互转、港台地区词适配、专有名词白名单与全量分页对比。
+                  </div>
+                  <div className="hub-card-cta">
+                    <span>进入简繁转换</span>
+                    <ArrowRight size={14} className="hub-card-arrow" />
+                  </div>
+                </button>
+
+                <button type="button" className="hub-card" onClick={() => setTab("merge")}>
+                  <div className="hub-card-top">
+                    <div className="hub-card-icon">
+                      <BookCopy size={20} />
+                    </div>
+                    <span className="badge badge-muted">共 {orderedReports.length} 章</span>
+                  </div>
+                  <div className="hub-card-title">合并导出</div>
+                  <div className="hub-card-desc">
+                    按自然章序将分散章节合并为完整书稿，支持自定义卷名、分隔样式与多编码导出。
+                  </div>
+                  <div className="hub-card-cta">
+                    <span>进入合并导出</span>
+                    <ArrowRight size={14} className="hub-card-arrow" />
+                  </div>
+                </button>
+              </div>
+
+              <div className="hub-extra">
+                <span style={{ color: "var(--muted)", fontSize: 12 }}>其他独立工具：</span>
+                <button type="button" className="btn btn-sm" onClick={() => setTab("splitter")}>
+                  <Scissors size={13} /> 智能拆章
+                </button>
+                <button type="button" className="btn btn-sm" onClick={() => setTab("cleanup")}>
+                  <Eraser size={13} /> 整本净化
+                </button>
+              </div>
+            </div>
+          )
         )}
 
         {tab === "workbench" && (
@@ -889,14 +1078,14 @@ export default function App() {
             {!hasSource ? (
               <div className="hero-empty">
                 <div className="hero-icon">
-                  <Sparkles size={28} />
+                  <BookOpen size={26} />
                 </div>
                 <div>
-                  <h2 style={{ margin: "0 0 6px", fontSize: 20, fontWeight: 700 }}>
-                    拖入书稿文件夹或章节文件开始整理
+                  <h2 style={{ margin: "0 0 6px", fontSize: 19, fontWeight: 700 }}>
+                    先打开书稿目录或文件，再进行批量格式化
                   </h2>
-                  <div style={{ color: "var(--muted)", fontSize: 13.5 }}>
-                    高速批量检查 · 精准行号定位 · 灵活排版与整本合订
+                  <div style={{ color: "var(--muted)", fontSize: 13 }}>
+                    自动检查引号、缩进、空行与编码规范，支持逐章差异预览与一键排版
                   </div>
                 </div>
                 <div className="row" style={{ marginTop: 4 }}>
@@ -906,11 +1095,6 @@ export default function App() {
                   <button className="btn" onClick={handleChooseFiles}>
                     <FileCheck2 size={15} /> 手动多选文件
                   </button>
-                </div>
-                <div className="hero-steps">
-                  <div className="hero-step">1. 选择或拖入章节目录</div>
-                  <div className="hero-step">2. 预览引号、缩进与空行改动</div>
-                  <div className="hero-step">3. 批量排版或一键合并导出整本</div>
                 </div>
               </div>
             ) : (
@@ -947,24 +1131,32 @@ export default function App() {
                   <div className="card" style={{ display: "flex", flexDirection: "column", minHeight: 0 }}>
                     <div className="row-between" style={{ gap: 8, flexWrap: "wrap" }}>
                       <div className="row" style={{ gap: 7, flexWrap: "wrap" }}>
-                        <div className="view-seg" role="tablist" aria-label="列表视图切换">
-                          <button
-                            type="button"
-                            className={`view-seg-btn ${viewMode === "list" ? "active" : ""}`}
-                            onClick={() => setViewMode("list")}
-                            title="平铺列表视图"
-                          >
-                            <LayoutList size={13} /> 列表
-                          </button>
-                          <button
-                            type="button"
-                            className={`view-seg-btn ${viewMode === "group" ? "active" : ""}`}
-                            onClick={() => setViewMode("group")}
-                            title="按状态分组视图"
-                          >
-                            <Layers size={13} /> 分组
-                          </button>
-                        </div>
+                        <SegmentedControl
+                          size="sm"
+                          ariaLabel="列表视图切换"
+                          value={viewMode}
+                          onChange={setViewMode}
+                          options={[
+                            {
+                              value: "list",
+                              title: "平铺列表视图",
+                              label: (
+                                <>
+                                  <LayoutList size={13} /> 列表
+                                </>
+                              ),
+                            },
+                            {
+                              value: "group",
+                              title: "按状态分组视图",
+                              label: (
+                                <>
+                                  <Layers size={13} /> 分组
+                                </>
+                              ),
+                            },
+                          ]}
+                        />
                         <input
                           className="input"
                           style={{ width: 152 }}
@@ -1202,8 +1394,8 @@ export default function App() {
                       };
 
                       const statusHeaderContent = (
-                        <span className="row" style={{ gap: 4, display: "inline-flex" }}>
-                          状态
+                        <span className="th-label-with-info">
+                          <span>状态</span>
                           <ModernTooltip
                             placement="bottom-right"
                             width={286}
@@ -1392,19 +1584,11 @@ export default function App() {
                         </>
                       ) : (
                         <>
-                          <div className="row-between" style={{ alignItems: "flex-start", gap: 8 }}>
-                            <div style={{ minWidth: 0, flex: 1 }}>
-                              <div style={{ fontSize: 15, fontWeight: 700 }}>{activeReport.title}</div>
-                              <div className="meta-grid" style={{ marginTop: 6 }}>
-                                <span className="meta-chip">{activeReport.file_name}</span>
-                                <span className="meta-chip">{activeReport.source_encoding}</span>
-                                <span className="meta-chip">{activeReport.paragraph_count} 段</span>
-                                <span className="meta-chip">
-                                  纯汉字 {activeReport.counts.pure_han.toLocaleString()}
-                                </span>
-                              </div>
+                          <div className="inspector-head-row">
+                            <div className="inspector-title" title={activeReport.file_name}>
+                              {activeReport.file_name}
                             </div>
-                            <div className="row" style={{ gap: 6, flexShrink: 0 }}>
+                            <div className="inspector-head-actions">
                               <button
                                 className="btn btn-sm"
                                 title="在内置编辑器中直接修改原文件（报错时自动跳到出错行），保存后自动重新检测"
@@ -1434,22 +1618,24 @@ export default function App() {
                             </div>
                           </div>
 
-                        <div className="row-between">
-                          <div className="segmented">
-                            <button
-                              className={`seg-btn ${inspectorTab === "issues" ? "active" : ""}`}
-                              onClick={() => setInspectorTab("issues")}
-                            >
-                              检测明细 ({activeReport.issues.length})
-                            </button>
-                            <button
-                              className={`seg-btn ${inspectorTab === "diff" ? "active" : ""}`}
-                              onClick={() => setInspectorTab("diff")}
-                            >
-                              排版改动对比
-                            </button>
+                          <div className="inspector-sub-row">
+                            <div className="inspector-meta-line">
+                              <span>{activeReport.source_encoding}</span>
+                              <span className="inspector-meta-dot">·</span>
+                              <span>{activeReport.paragraph_count.toLocaleString()} 段</span>
+                              <span className="inspector-meta-dot">·</span>
+                              <span>{activeReport.counts.pure_han.toLocaleString()} 字</span>
+                            </div>
+                            <SegmentedControl
+                              size="sm"
+                              value={inspectorTab}
+                              onChange={setInspectorTab}
+                              options={[
+                                { value: "issues", label: `检测明细 (${activeReport.issues.length})` },
+                                { value: "diff", label: "排版改动对比" },
+                              ]}
+                            />
                           </div>
-                        </div>
 
                         <div
                           style={{
@@ -1621,6 +1807,17 @@ export default function App() {
 
         {tab === "replace" && (
           <ReplaceView
+            allReports={orderedReports}
+            hasSource={hasSource}
+            onChooseFolder={handleChooseFolder}
+            onChooseFiles={handleChooseFiles}
+            onNotify={notify}
+            onChanged={() => runScan(sourceDir, manualFiles, scanMode, options, true)}
+          />
+        )}
+
+        {tab === "convert" && (
+          <ConvertView
             allReports={orderedReports}
             hasSource={hasSource}
             onChooseFolder={handleChooseFolder}

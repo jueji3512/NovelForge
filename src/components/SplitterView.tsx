@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
+import { FEATURE_GUIDES } from "../data/featureGuides";
 import type { FormatOptions, SplitChapterContentPage, SplitPreview } from "../types";
+import { PageHeader } from "./PageHeader";
 import { Pagination } from "./Pagination";
 import { PreviewSkeleton } from "./PreviewSkeleton";
 
@@ -247,39 +249,60 @@ export const SplitterView: React.FC<Props> = ({ formatOptions, onNotify, onOpenF
     }
   };
 
+  const hasSource = sourcePath.trim().length > 0;
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12, height: "100%", overflow: "hidden" }}>
+      <PageHeader
+        guide={FEATURE_GUIDES.splitter}
+        actions={
+          <>
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={!hasSource || loading}
+              onClick={() => runPreview(sourcePath, customRegex)}
+            >
+              {loading ? "识别中…" : "重新预览拆分"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              disabled={!preview || preview.chapters.length === 0 || splitting}
+              onClick={handleSplit}
+            >
+              {splitting ? "拆分写入中…" : `一键拆出 ${preview?.chapters.length ?? 0} 章`}
+            </button>
+          </>
+        }
+      />
       <div className="card" style={{ display: "flex", flexDirection: "column", gap: 10, flexShrink: 0 }}>
-        <div className="row-between">
-          <div>
-            <strong>整本文件一键智能拆章</strong>
-            <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2 }}>
-              按原大文件出现顺序识别章节标题并拆分为独立单章文件，自动套用当前选中的排版标准。
-            </div>
-          </div>
-          <button className="btn btn-primary" onClick={handlePickFile}>
-            选择整本文件
-          </button>
-        </div>
-
-        <div className="row">
+        {/* 整本文件输入与输出（与整本净化保持完全一致的交互位置） */}
+        <div className="row" style={{ gap: 8 }}>
           <input
             className="input"
             style={{ flex: 1 }}
-            placeholder="待拆分的整本文件路径"
+            placeholder="选择待拆分的整本文件路径"
             value={sourcePath}
             onChange={(e) => setSourcePath(e.target.value)}
           />
-          <input
-            className="input"
-            style={{ flex: 1 }}
-            placeholder="拆分输出文件夹"
-            value={outputDir}
-            onChange={(e) => setOutputDir(e.target.value)}
-          />
-          <button className="btn" onClick={handlePickOut}>
-            选输出目录
+          <button type="button" className={hasSource ? "btn" : "btn btn-primary"} onClick={handlePickFile}>
+            选择整本文件
           </button>
+          {hasSource && (
+            <>
+              <input
+                className="input"
+                style={{ flex: 1 }}
+                placeholder="拆分输出文件夹（默认同目录 *_拆分单章）"
+                value={outputDir}
+                onChange={(e) => setOutputDir(e.target.value)}
+              />
+              <button type="button" className="btn" onClick={handlePickOut}>
+                选输出目录
+              </button>
+            </>
+          )}
         </div>
 
         <div className="row">
@@ -290,16 +313,6 @@ export const SplitterView: React.FC<Props> = ({ formatOptions, onNotify, onOpenF
             value={customRegex}
             onChange={(e) => setCustomRegex(e.target.value)}
           />
-          <button className="btn" disabled={!sourcePath || loading} onClick={() => runPreview(sourcePath, customRegex)}>
-            {loading ? "识别中…" : "重新预览拆分"}
-          </button>
-          <button
-            className="btn btn-primary"
-            disabled={!preview || preview.chapters.length === 0 || splitting}
-            onClick={handleSplit}
-          >
-            {splitting ? "拆分写入中…" : `一键拆出 ${preview?.chapters.length ?? 0} 章`}
-          </button>
         </div>
         {error && <div className="alert-banner alert-banner-bad">{error}</div>}
       </div>

@@ -8,7 +8,15 @@ export default defineConfig({
     port: 1420,
     strictPort: true,
     watch: {
-      ignored: ["**/src-tauri/**", "**/src-core/**"],
+      ignored: [
+        "**/src-tauri/**",
+        "**/src-core/**",
+        "**/target/**",
+        "**/.novelforge_webview/**",
+        "**/NovelForge_Data/**",
+        "**/Microsoft/**",
+        "**/docs/**",
+      ],
     },
   },
 });

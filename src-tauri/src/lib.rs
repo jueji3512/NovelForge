@@ -2,12 +2,17 @@ use novelforge_core::cleanup::{
     clear_cleanup_cache, execute_cleanup_single_file, preview_cleanup_context,
     preview_cleanup_single_file,
 };
+use novelforge_core::convert::{
+    clear_convert_preview_cache, execute_batch_convert, preview_batch_convert,
+    preview_convert_file_page,
+};
 use novelforge_core::formatter::preview_chapter_diff;
 use novelforge_core::merger::{build_compendium_from_paths, default_output_path, preview_compendium_page};
 use novelforge_core::models::{
     BatchResult, BuildResult, CleanupContextPreview, CleanupInlineStrip,
-    CleanupOptions, CleanupPreview, CompendiumPreviewPage, DiffPreview, FileTextWindow,
-    FormatOptions, FormatPresetItem,
+    CleanupOptions, CleanupPreview, CompendiumPreviewPage, ConvertFilePage, ConvertOptions,
+    ConvertPreview,
+    DiffPreview, FileTextWindow, FormatOptions, FormatPresetItem,
     IndentStyle, LineEnding, MergeOptions, OutputEncoding, ParagraphGap, PresetStore,
     PreviewChapterInput, QuoteStyle, RenamePlanItem, ReplacePreview, ReplaceQuery, ScanMode,
     ScanResult, SplitChapterContentPage, SplitPreview, SplitResult,
@@ -278,6 +283,48 @@ fn cmd_execute_replace(
 ) -> Result<BatchResult, String> {
     let pbs: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
     execute_batch_replace(&pbs, &query)
+}
+
+#[tauri::command]
+async fn cmd_preview_convert(
+    paths: Vec<String>,
+    options: ConvertOptions,
+) -> Result<ConvertPreview, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let pbs: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+        preview_batch_convert(&pbs, &options)
+    })
+    .await
+    .map_err(|e| format!("后台简繁转换预览异常：{e}"))?
+}
+
+#[tauri::command]
+async fn cmd_preview_convert_file_page(
+    path: String,
+    options: ConvertOptions,
+    page: usize,
+    page_size: usize,
+) -> Result<ConvertFilePage, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        preview_convert_file_page(&PathBuf::from(path), &options, page, page_size)
+    })
+    .await
+    .map_err(|e| format!("后台读取简繁转换分页异常：{e}"))?
+}
+
+#[tauri::command]
+async fn cmd_execute_convert(
+    paths: Vec<String>,
+    options: ConvertOptions,
+    output_dir: Option<String>,
+) -> Result<BatchResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let pbs: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+        let out = output_dir.map(PathBuf::from);
+        execute_batch_convert(&pbs, &options, out.as_deref())
+    })
+    .await
+    .map_err(|e| format!("后台简繁转换执行异常：{e}"))?
 }
 
 #[tauri::command]
@@ -584,6 +631,7 @@ pub fn run() {
                 tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed
             ) {
                 clear_cleanup_cache();
+                clear_convert_preview_cache();
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -606,6 +654,9 @@ pub fn run() {
             cmd_execute_split,
             cmd_preview_replace,
             cmd_execute_replace,
+            cmd_preview_convert,
+            cmd_preview_convert_file_page,
+            cmd_execute_convert,
             cmd_preview_cleanup_single_file,
             cmd_execute_cleanup_single_file,
             cmd_preview_cleanup_context,

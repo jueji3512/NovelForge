@@ -1,4 +1,5 @@
 import React, { useEffect } from "react";
+import { createPortal } from "react-dom";
 import { AlertTriangle, Info } from "lucide-react";
 
 export interface ConfirmModalSection {
@@ -77,7 +78,7 @@ export const ConfirmModal: React.FC<Props> = ({
 
   if (!open) return null;
 
-  return (
+  return createPortal(
     <div
       className="modal-backdrop"
       style={{ zIndex: 120 }}
@@ -86,11 +87,11 @@ export const ConfirmModal: React.FC<Props> = ({
       }}
     >
       <div
-        className="modal"
-        style={{ width: hasListBody ? 480 : 420, maxWidth: "92vw", padding: "22px 24px" }}
+        className="modal confirm-modal"
+        style={{ width: hasListBody ? 480 : 420, maxWidth: "92vw" }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="row" style={{ gap: 9, marginBottom: 10 }}>
+        <div className="row confirm-modal-head" style={{ gap: 9 }}>
           {effectiveVariant === "danger" ? (
             <AlertTriangle size={18} style={{ color: "var(--bad)", flexShrink: 0 }} />
           ) : effectiveVariant === "warn" ? (
@@ -101,20 +102,21 @@ export const ConfirmModal: React.FC<Props> = ({
           <strong style={{ fontSize: 15, color: "var(--ink)" }}>{title}</strong>
         </div>
 
-        <p
-          style={{
-            margin: hasListBody ? "0 0 12px" : "0 0 20px",
-            fontSize: 13,
-            lineHeight: 1.6,
-            color: "var(--muted)",
-            whiteSpace: "pre-line",
-          }}
-        >
-          {description}
-        </p>
+        <div className="confirm-modal-body">
+          <p
+            style={{
+              margin: hasListBody ? "0 0 12px" : "0",
+              fontSize: 13,
+              lineHeight: 1.6,
+              color: "var(--muted)",
+              whiteSpace: "pre-line",
+            }}
+          >
+            {description}
+          </p>
 
-        {hasListBody && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 20 }}>
+          {hasListBody && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             {resolvedSections.map((sec, sIdx) => (
               <div
                 key={sIdx}
@@ -163,10 +165,11 @@ export const ConfirmModal: React.FC<Props> = ({
                 </ul>
               </div>
             ))}
-          </div>
-        )}
+            </div>
+          )}
+        </div>
 
-        <div className="row" style={{ justifyContent: "flex-end", gap: 10 }}>
+        <div className="row confirm-modal-foot" style={{ justifyContent: "flex-end", gap: 10 }}>
           {effectiveVariant === "warn" ? (
             <>
               <button type="button" className="btn" disabled={busy} onClick={onConfirm}>
@@ -193,6 +196,7 @@ export const ConfirmModal: React.FC<Props> = ({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

@@ -1,4 +1,5 @@
 pub mod cleanup;
+pub mod convert;
 pub mod encoding;
 pub mod formatter;
 pub mod merger;

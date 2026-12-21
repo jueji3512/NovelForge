@@ -614,3 +614,82 @@ pub struct CleanupContextPreview {
     pub total_lines: usize,
     pub lines: Vec<CleanupContextLine>,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConvertPreset {
+    T2s,
+    Tw2sp,
+    Hk2s,
+    S2t,
+    S2twp,
+    S2hk,
+}
+
+impl Default for ConvertPreset {
+    fn default() -> Self {
+        Self::T2s
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ConvertOptions {
+    pub preset: ConvertPreset,
+    /// 是否同时转换首行章名（默认开启）
+    pub include_heading: bool,
+    /// 是否同步转换文件名（默认关闭，防止破坏外部命名约定）
+    pub convert_filename: bool,
+    /// 专有名词保留白名单：命中的词在转换期间锁定原样
+    pub preserve_terms: Vec<String>,
+}
+
+impl Default for ConvertOptions {
+    fn default() -> Self {
+        Self {
+            preset: ConvertPreset::T2s,
+            include_heading: true,
+            convert_filename: false,
+            preserve_terms: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ConvertFilePreview {
+    pub path: PathBuf,
+    pub file_name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_file_name: Option<String>,
+    pub changed_lines: usize,
+    pub changed_chars: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ConvertPreview {
+    pub total_files_scanned: usize,
+    pub matched_files: usize,
+    pub total_changed_lines: usize,
+    pub total_changed_chars: usize,
+    pub rename_count: usize,
+    pub elapsed_ms: u64,
+    pub files: Vec<ConvertFilePreview>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ConvertDiffPair {
+    pub line_no: usize,
+    pub old_text: String,
+    pub new_text: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ConvertFilePage {
+    pub path: PathBuf,
+    pub file_name: String,
+    pub total_changed_lines: usize,
+    pub page: usize,
+    pub total_pages: usize,
+    pub page_size: usize,
+    pub items: Vec<ConvertDiffPair>,
+}
