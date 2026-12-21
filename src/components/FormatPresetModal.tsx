@@ -206,7 +206,12 @@ function renderVisibleLine(line: string, showInvisibles: boolean, eolLabel: stri
     if (!showInvisibles) {
       return <span className="preview-blank-spacer">&nbsp;</span>;
     }
-    return <span className="preview-blank-marker">↵ 空行</span>;
+    return (
+      <span className="preview-blank-marker">
+        <span className="preview-blank-arrow">↵</span>
+        <span>空行</span>
+      </span>
+    );
   }
 
   if (!showInvisibles) {
@@ -635,11 +640,21 @@ export const FormatPresetModal: React.FC<Props> = ({
               <div className="option-tile-grid cols-2">
                 {(
                   [
-                    { val: "two_full_width", glyph: "　　", title: "2 全角空格", sub: "标准中文首行缩进" },
+                    {
+                      val: "two_full_width",
+                      glyph: (
+                        <span className="glyph-full-boxes" aria-hidden="true">
+                          <span className="glyph-full-box" />
+                          <span className="glyph-full-box" />
+                        </span>
+                      ),
+                      title: "2 全角空格",
+                      sub: "标准中文首行缩进",
+                    },
                     { val: "four_spaces", glyph: "····", title: "4 半角空格", sub: "通用 TXT 兼容好" },
                     { val: "none", glyph: "顶格", title: "无缩进", sub: "适合现代网页阅读" },
                     { val: "keep", glyph: "原样", title: "保持原缩进", sub: "不改动行首空格" },
-                  ] as { val: IndentStyle; glyph: string; title: string; sub: string }[]
+                  ] as { val: IndentStyle; glyph: React.ReactNode; title: string; sub: string }[]
                 ).map((item) => (
                   <button
                     key={item.val}
@@ -881,12 +896,14 @@ export const FormatPresetModal: React.FC<Props> = ({
 
                 <button
                   type="button"
-                  className={`preset-chip ${showInvisibles ? "active" : ""}`}
+                  className={`preview-toggle-btn ${showInvisibles ? "is-active" : ""}`}
+                  aria-pressed={showInvisibles}
                   onClick={() => setShowInvisibles((v) => !v)}
                   title="可视化显示空格、全角缩进、空行和零宽字符"
                 >
-                  <Eye size={12} style={{ marginRight: 4, verticalAlign: "-2px" }} />
-                  显示符号
+                  <span className="preview-toggle-dot" aria-hidden="true" />
+                  <Eye size={13} />
+                  <span>显示符号</span>
                 </button>
               </div>
             </div>
@@ -904,7 +921,7 @@ export const FormatPresetModal: React.FC<Props> = ({
             ) : viewMode === "formatted" ? (
               <div className="preview-paper">
                 {formattedLines.map((line, idx) => (
-                  <div key={idx} className="preview-paper-line">
+                  <div key={idx} className={`preview-paper-line ${line === "" ? "is-blank" : ""}`}>
                     {renderVisibleLine(line, showInvisibles, eolLabel, idx === 0)}
                   </div>
                 ))}
@@ -915,7 +932,7 @@ export const FormatPresetModal: React.FC<Props> = ({
                   <div className="preview-compare-label">整理前（原稿）</div>
                   <div className="preview-paper compact">
                     {rawLines.map((line, idx) => (
-                      <div key={idx} className="preview-paper-line">
+                      <div key={idx} className={`preview-paper-line ${line === "" ? "is-blank" : ""}`}>
                         {renderVisibleLine(line, showInvisibles, "原", idx === 0)}
                       </div>
                     ))}
@@ -925,7 +942,7 @@ export const FormatPresetModal: React.FC<Props> = ({
                   <div className="preview-compare-label">整理后（当前规则效果）</div>
                   <div className="preview-paper compact">
                     {formattedLines.map((line, idx) => (
-                      <div key={idx} className="preview-paper-line">
+                      <div key={idx} className={`preview-paper-line ${line === "" ? "is-blank" : ""}`}>
                         {renderVisibleLine(line, showInvisibles, eolLabel, idx === 0)}
                       </div>
                     ))}
