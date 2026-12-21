@@ -776,7 +776,7 @@ export const FormatPresetModal: React.FC<Props> = ({
                   />
                 </label>
 
-                <div style={{ display: "flex", flexDirection: "column", gap: 8, paddingBottom: 8, borderBottom: "1px solid var(--border)" }}>
+                <div className="switch-block">
                   <div className="switch-title">章节内章名策略</div>
                   <SegmentedControl
                     style={{ alignSelf: "flex-start" }}
