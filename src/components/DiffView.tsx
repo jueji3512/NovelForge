@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronUp } from "lucide-react";
 import type { DiffLine, DiffPreview } from "../types";
 import { SegmentedControl } from "./SegmentedControl";
 
@@ -136,10 +136,26 @@ export const DiffView: React.FC<Props> = ({ diff, compact, defaultOnlyChanges = 
     return out;
   }, [diff.lines, hunks, lineToHunk, onlyChanges]);
 
-  if (!diff.changed) {
+  const hasLineChanges = diff.additions > 0 || diff.deletions > 0 || hunks.length > 0;
+
+  if (!diff.changed || !hasLineChanges) {
+    const title = !diff.changed
+      ? "内容已符合当前预设"
+      : diff.truncated
+        ? `前 ${diff.lines.length} 行无正文改动`
+        : "正文内容无行级改动";
+    const subtitle = !diff.changed
+      ? "无需任何排版、换行符或编码改动。"
+      : diff.truncated
+        ? "差异可能仅涉及换行符/编码规范，或位于更靠后的章节内容。"
+        : "仅需统一换行符或文件编码规范，正文文字与排版保持不变。";
     return (
-      <div style={{ padding: "14px", color: "var(--ok)", fontSize: 13 }}>
-        ✓ 内容已完全符合当前规则，无需改动。
+      <div className={`diff-empty-state${compact ? " compact" : ""}`}>
+        <div className="diff-empty-icon">
+          <CheckCircle2 size={22} />
+        </div>
+        <div className="diff-empty-title">{title}</div>
+        <div className="diff-empty-sub">{subtitle}</div>
       </div>
     );
   }

@@ -1944,6 +1944,52 @@ tbody tr.selected-row td:first-child {
   flex: none;
 }
 
+.diff-empty-state {
+  flex: 1;
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 6px;
+  padding: 28px 20px;
+  border-radius: 10px;
+  border: 1px dashed var(--border-strong);
+  background: var(--surface-elevated);
+}
+
+.diff-empty-state.compact {
+  flex: none;
+  min-height: 120px;
+  padding: 20px 16px;
+}
+
+.diff-empty-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--ok-bg);
+  color: var(--ok);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
+}
+
+.diff-empty-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.diff-empty-sub {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
+  max-width: 300px;
+}
+
 .diff-nav-bar {
   display: flex;
   align-items: center;
