@@ -407,7 +407,7 @@ export default function App() {
       setActiveDiff(null);
       return;
     }
-    if (inspectorTab !== "diff") {
+    if (tab !== "workbench" || inspectorCollapsed || inspectorTab !== "diff") {
       return;
     }
     let alive = true;
@@ -426,7 +426,7 @@ export default function App() {
     return () => {
       alive = false;
     };
-  }, [activeReport, scanMode, options, inspectorTab, diffPage]);
+  }, [activeReport, scanMode, options, tab, inspectorCollapsed, inspectorTab, diffPage]);
 
   useEffect(() => {
     if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) {
