@@ -97,20 +97,28 @@ label.row input[type="checkbox"] {
   flex-shrink: 0;
 }
 
-/* 精致细滚动条 */
+/* 精致内缩细滚动条（四周留白，不贴边、不被圆角容器裁切） */
 ::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 10px;
+  height: 10px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
+  margin: 6px 0;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--border-strong);
+  background: color-mix(in srgb, var(--border-strong) 82%, transparent);
   border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
 }
 ::-webkit-scrollbar-thumb:hover {
   background: var(--muted);
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 /* 所有可点击控件统一小手指针 */
@@ -2703,6 +2711,10 @@ input[type="checkbox"].toggle-input:checked::after {
   color: var(--ink);
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.preview-paper::-webkit-scrollbar-track {
+  margin: 8px 0;
 }
 
 .preview-paper.compact {
