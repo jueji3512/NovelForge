@@ -1432,7 +1432,6 @@ export const MergeView: React.FC<Props> = ({
           >
             <span className="step-num">{step > 1 ? <Check size={12} /> : "1"}</span>
             <span>编排成书顺序</span>
-            <span className="step-meta">已入书 {rightItems.length} 章</span>
           </button>
 
           <div className="step-connector" />
@@ -1446,12 +1445,10 @@ export const MergeView: React.FC<Props> = ({
           >
             <span className="step-num">2</span>
             <span>分隔与导出设置</span>
-            {blockedInRight.length > 0 ? (
+            {blockedInRight.length > 0 && (
               <span className="badge badge-bad" style={{ padding: "1px 6px", fontSize: 10.5 }}>
                 {blockedInRight.length} 阻断
               </span>
-            ) : (
-              <span className="step-meta">原样拼接</span>
             )}
           </button>
         </div>
@@ -1494,17 +1491,6 @@ export const MergeView: React.FC<Props> = ({
             </div>
           );
         })()}
-        {step === 2 && (
-          <div className="step-bar-actions">
-            <span className="muted" style={{ fontSize: 12.5 }}>
-              共 <strong>{rightReports.length}</strong> 章 · 正文约{" "}
-              <strong style={{ fontVariantNumeric: "tabular-nums" }}>
-                {totalRightWords.toLocaleString()}
-              </strong>{" "}
-              字
-            </span>
-          </div>
-        )}
       </div>
 
       {step === 1 ? (
@@ -1977,11 +1963,10 @@ export const MergeView: React.FC<Props> = ({
                 <div className="row" style={{ gap: 8, minWidth: 0 }}>
                   <BookOpen size={15} style={{ color: "var(--accent)", flexShrink: 0 }} />
                   <strong style={{ fontSize: 13.5, whiteSpace: "nowrap" }}>成书连续预览</strong>
-                  {previewData && (
-                    <span className="badge badge-muted" style={{ whiteSpace: "nowrap" }}>
-                      第 {previewData.page} / {previewData.total_pages} 页
-                    </span>
-                  )}
+                  <span className="merge-preview-meta">
+                    共 {rightReports.length} 章 · 约 {totalRightWords.toLocaleString()} 字
+                    {previewData ? ` · 第 ${previewData.page}/${previewData.total_pages} 页` : ""}
+                  </span>
                 </div>
 
                 <div className="merge-preview-pager">
