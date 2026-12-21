@@ -204,6 +204,21 @@ export default function App() {
     };
   }, [adjustZoom]);
 
+  const scanSeqRef = useRef(0);
+
+  const resetSourceResults = useCallback((startScanning: boolean) => {
+    scanSeqRef.current += 1;
+    setScanResult(null);
+    setOrderedReports([]);
+    setCheckedPaths(new Set());
+    setActivePath(null);
+    setActiveDiff(null);
+    setDiffLoading(false);
+    setSearchQuery("");
+    setFilterKind("all");
+    setScanning(startScanning);
+  }, []);
+
   const runScan = useCallback(
     async (
       dir: string | null,
@@ -213,6 +228,7 @@ export default function App() {
       preserveChecked: boolean
     ) => {
       if (!dir && (!files || files.length === 0)) return;
+      const seq = ++scanSeqRef.current;
       setScanning(true);
       try {
         let res: ScanResult;
@@ -220,17 +236,20 @@ export default function App() {
           res = await api.scanFiles(files, mode, opts);
         } else if (dir) {
           const defOut = await api.defaultOutputPath(dir);
+          if (seq !== scanSeqRef.current) return;
           setDefaultOutput(defOut);
           res = await api.scanDirectory(dir, mode, opts, defOut);
         } else {
           return;
         }
+        if (seq !== scanSeqRef.current) return;
         setScanResult(res);
         setOrderedReports(res.reports);
         setCheckedPaths((prev) => {
           const next = new Set<string>();
+          const hasPrevInRes = preserveChecked && res.reports.some((r) => prev.has(r.path));
           for (const r of res.reports) {
-            if (!preserveChecked || prev.has(r.path)) {
+            if (!hasPrevInRes || prev.has(r.path)) {
               next.add(r.path);
             }
           }
@@ -240,9 +259,13 @@ export default function App() {
           prev && res.reports.some((r) => r.path === prev) ? prev : res.reports[0]?.path ?? null
         );
       } catch (e) {
-        notify(`扫描失败：${e}`);
+        if (seq === scanSeqRef.current) {
+          notify(`扫描失败：${e}`);
+        }
       } finally {
-        setScanning(false);
+        if (seq === scanSeqRef.current) {
+          setScanning(false);
+        }
       }
     },
     [notify]
@@ -301,6 +324,7 @@ export default function App() {
         if (event.payload.type === "drop") {
           const paths = event.payload.paths;
           if (!paths || paths.length === 0) return;
+          resetSourceResults(true);
           if (paths.length === 1 && !paths[0].toLowerCase().endsWith(".txt")) {
             setManualFiles(null);
             setSourceDir(paths[0]);
@@ -327,11 +351,12 @@ export default function App() {
       disposed = true;
       if (unlisten) unlisten();
     };
-  }, [notify]);
+  }, [notify, resetSourceResults]);
 
   const handleChooseFolder = async () => {
     const dir = await api.pickFolder();
     if (!dir) return;
+    resetSourceResults(true);
     setManualFiles(null);
     setSourceDir(dir);
     if (tab === "splitter" || tab === "cleanup") {
@@ -342,6 +367,7 @@ export default function App() {
   const handleChooseFiles = async () => {
     const files = await api.pickFiles();
     if (!files || files.length === 0) return;
+    resetSourceResults(true);
     setSourceDir(null);
     setManualFiles(files);
     const firstParent = files[0].replace(/[\\/][^\\/]+$/, "");
@@ -354,14 +380,8 @@ export default function App() {
   const handleClearSource = () => {
     setSourceDir(null);
     setManualFiles(null);
-    setScanResult(null);
-    setOrderedReports([]);
-    setCheckedPaths(new Set());
-    setActivePath(null);
-    setActiveDiff(null);
     setDefaultOutput("");
-    setSearchQuery("");
-    setFilterKind("all");
+    resetSourceResults(false);
     if (tab === "workbench" || tab === "replace" || tab === "convert" || tab === "merge") {
       setTab("hub");
     }
@@ -735,7 +755,7 @@ export default function App() {
                     </button>
                   </div>
                   <div className="book-source-meta">
-                    <span>共 {orderedReports.length} 章</span>
+                    <span>{scanning && !scanResult ? "正在扫描…" : `共 ${orderedReports.length} 章`}</span>
                     <div className="row" style={{ gap: 2 }}>
                       <button
                         type="button"
@@ -1047,7 +1067,9 @@ export default function App() {
                     <div className="hub-card-icon">
                       <BookCopy size={20} />
                     </div>
-                    <span className="badge badge-muted">共 {orderedReports.length} 章</span>
+                    <span className="badge badge-muted">
+                      {scanning && !scanResult ? "扫描中…" : `共 ${orderedReports.length} 章`}
+                    </span>
                   </div>
                   <div className="hub-card-title">合并导出</div>
                   <div className="hub-card-desc">
@@ -1097,6 +1119,40 @@ export default function App() {
                   </button>
                 </div>
               </div>
+            ) : scanning && !scanResult ? (
+              <>
+                <div className="kpi-strip" aria-busy="true">
+                  {["总章节", "可自动格式化", "需手动修复", "总字数（含标点）"].map((label) => (
+                    <div key={label} className="kpi-card">
+                      <span className="kpi-label">{label}</span>
+                      <span className="nf-skeleton-bar kpi-val-skeleton" />
+                    </div>
+                  ))}
+                </div>
+                <div className={`split-pane ${inspectorCollapsed ? "inspector-collapsed" : ""}`}>
+                  <div className="card wb-skeleton-card" aria-busy="true">
+                    <div className="wb-skeleton-head">
+                      <RefreshCw size={14} className="conv-spin" style={{ color: "var(--accent)" }} />
+                      <span>正在高速解析与检测《{hubDisplayName}》…</span>
+                    </div>
+                    <div className="wb-skeleton-table">
+                      {[72, 58, 84, 64, 78, 52, 68, 76].map((w, idx) => (
+                        <div key={idx} className="wb-skeleton-row">
+                          <span className="nf-skeleton-bar" style={{ width: 16, height: 16, borderRadius: 4 }} />
+                          <span className="nf-skeleton-bar" style={{ width: `${w}%`, height: 14 }} />
+                          <span className="nf-skeleton-bar" style={{ width: 52, height: 13, marginLeft: "auto" }} />
+                          <span className="nf-skeleton-bar" style={{ width: 64, height: 20, borderRadius: 999 }} />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  {!inspectorCollapsed && (
+                    <div className="card" style={{ display: "flex", flexDirection: "column", minHeight: 0 }}>
+                      <PreviewSkeleton lines={10} label="等待书稿解析完成…" />
+                    </div>
+                  )}
+                </div>
+              </>
             ) : (
               <>
                 {/* 紧凑 KPI 概览条 */}

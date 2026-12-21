@@ -4019,6 +4019,52 @@ input[type="checkbox"].toggle-input:checked::after {
   max-width: calc(100% - 46px);
 }
 
+/* 批量格式化切书加载骨架屏 */
+.kpi-val-skeleton {
+  width: 64px;
+  height: 24px;
+  margin-top: 2px;
+  border-radius: 6px;
+}
+
+.wb-skeleton-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.wb-skeleton-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--ink);
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.wb-skeleton-table {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 2px;
+}
+
+.wb-skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 6px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+}
+
+.wb-skeleton-row .nf-skeleton-bar {
+  max-width: none;
+}
+
 .qf-editor-shell {
   position: relative;
   display: flex;
