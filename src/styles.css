@@ -1664,11 +1664,50 @@ tbody tr.selected-row td:first-child {
 }
 
 .meta-chip {
-  padding: 3px 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
   border-radius: 6px;
   background: var(--surface-alt);
   color: var(--muted);
   font-size: 12px;
+  line-height: 1;
+}
+
+.meta-chip-legend {
+  gap: 6px;
+}
+
+.legend-token {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.legend-token svg {
+  display: block;
+  opacity: 0.78;
+}
+
+.legend-dot {
+  font-weight: 700;
+  line-height: 1;
+}
+
+.legend-full-box {
+  width: 8px;
+  height: 8px;
+  border-radius: 1.5px;
+  border: 1.25px solid currentColor;
+  opacity: 0.75;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+.legend-sep {
+  opacity: 0.35;
 }
 
 /* Diff 视图（单滚动容器 + 差异跳转导航） */
@@ -2724,22 +2763,20 @@ input[type="checkbox"].toggle-input:checked::after {
   flex-wrap: wrap;
 }
 
-/* 与同排默认 SegmentedControl 严格等高（34px）且同圆角（10px）的切换按钮 */
+/* 与同排默认 SegmentedControl 严格等高（34px）且同圆角（10px）的纯图标切换按钮 */
 .preview-toggle-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  width: 34px;
   height: 34px;
-  padding: 0 12px;
+  padding: 0;
   border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--surface-alt);
   color: var(--muted);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1;
   cursor: pointer;
+  flex-shrink: 0;
   transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
@@ -2759,15 +2796,30 @@ input[type="checkbox"].toggle-input:checked::after {
   flex-shrink: 0;
 }
 
-.preview-paper {
+/* 外层视口壳：固定上下留白缓冲区，防止滚动内容贴死或裁切在边框边缘 */
+.preview-paper-shell {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
-  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 0;
   border-radius: 12px;
   background: var(--surface-elevated);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-xs);
+  overflow: hidden;
+}
+
+.preview-paper-shell.compact {
+  padding: 6px 0;
+}
+
+.preview-paper {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 24px;
+  background: transparent;
   font-size: 14.5px;
   line-height: 1.85;
   color: var(--ink);
@@ -2776,11 +2828,11 @@ input[type="checkbox"].toggle-input:checked::after {
 }
 
 .preview-paper::-webkit-scrollbar-track {
-  margin: 8px 0;
+  margin: 2px 0;
 }
 
 .preview-paper.compact {
-  padding: 12px 16px;
+  padding: 6px 16px;
   font-size: 13.5px;
   line-height: 1.72;
 }
@@ -2816,7 +2868,7 @@ input[type="checkbox"].toggle-input:checked::after {
   height: 20px;
   padding: 0 7px;
   border-radius: 5px;
-  font-family: var(--mono);
+  font-family: inherit;
   font-size: 11px;
   line-height: 1;
   color: var(--muted);
@@ -2825,9 +2877,10 @@ input[type="checkbox"].toggle-input:checked::after {
   user-select: none;
 }
 
-.preview-blank-arrow {
-  font-size: 11.5px;
-  opacity: 0.78;
+.preview-blank-marker svg {
+  display: block;
+  flex-shrink: 0;
+  opacity: 0.75;
 }
 
 .ws-dot {

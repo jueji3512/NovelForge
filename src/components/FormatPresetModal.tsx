@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Check, Eye, Plus, RotateCcw, Save, Sparkles, Trash2, X } from "lucide-react";
+import { Check, CornerDownLeft, Pilcrow, Plus, RotateCcw, Save, Sparkles, Trash2, X } from "lucide-react";
 import { api } from "../api";
 import { ConfirmModal } from "./ConfirmModal";
+import { ModernTooltip } from "./ModernTooltip";
 import { SegmentedControl } from "./SegmentedControl";
 import type {
   FormatOptions,
@@ -208,7 +209,7 @@ function renderVisibleLine(line: string, showInvisibles: boolean, eolLabel: stri
     }
     return (
       <span className="preview-blank-marker">
-        <span className="preview-blank-arrow">↵</span>
+        <CornerDownLeft size={10} strokeWidth={2.2} aria-hidden="true" />
         <span>空行</span>
       </span>
     );
@@ -887,16 +888,30 @@ export const FormatPresetModal: React.FC<Props> = ({
                   ]}
                 />
 
-                <button
-                  type="button"
-                  className={`preview-toggle-btn ${showInvisibles ? "is-active" : ""}`}
-                  aria-pressed={showInvisibles}
-                  onClick={() => setShowInvisibles((v) => !v)}
-                  title="可视化显示空格、全角缩进、空行和零宽字符"
+                <ModernTooltip
+                  placement="bottom-right"
+                  width={200}
+                  content={
+                    <div>
+                      <div style={{ fontWeight: 600, marginBottom: 2 }}>
+                        {showInvisibles ? "隐藏排版符号" : "显示排版符号"}
+                      </div>
+                      <div style={{ color: "var(--muted)", fontSize: 11.5 }}>
+                        可视化查看空格、全角缩进、空行、换行符与零宽字符
+                      </div>
+                    </div>
+                  }
                 >
-                  <Eye size={13} />
-                  <span>显示符号</span>
-                </button>
+                  <button
+                    type="button"
+                    className={`preview-toggle-btn ${showInvisibles ? "is-active" : ""}`}
+                    aria-pressed={showInvisibles}
+                    aria-label={showInvisibles ? "隐藏排版符号" : "显示排版符号"}
+                    onClick={() => setShowInvisibles((v) => !v)}
+                  >
+                    <Pilcrow size={15} />
+                  </button>
+                </ModernTooltip>
               </div>
             </div>
 
@@ -907,37 +922,45 @@ export const FormatPresetModal: React.FC<Props> = ({
             )}
 
             {loadingChapter ? (
-              <div className="preview-paper" style={{ color: "var(--muted)" }}>
-                正在读取当前章节…
+              <div className="preview-paper-shell">
+                <div className="preview-paper" style={{ color: "var(--muted)" }}>
+                  正在读取当前章节…
+                </div>
               </div>
             ) : viewMode === "formatted" ? (
-              <div className="preview-paper">
-                {formattedLines.map((line, idx) => (
-                  <div key={idx} className={`preview-paper-line ${line === "" ? "is-blank" : ""}`}>
-                    {renderVisibleLine(line, showInvisibles, eolLabel, idx === 0)}
-                  </div>
-                ))}
+              <div className="preview-paper-shell">
+                <div className="preview-paper">
+                  {formattedLines.map((line, idx) => (
+                    <div key={idx} className={`preview-paper-line ${line === "" ? "is-blank" : ""}`}>
+                      {renderVisibleLine(line, showInvisibles, eolLabel, idx === 0)}
+                    </div>
+                  ))}
+                </div>
               </div>
             ) : (
               <div className="preview-compare-stack">
                 <div className="preview-compare-card">
                   <div className="preview-compare-label">整理前（原稿）</div>
-                  <div className="preview-paper compact">
-                    {rawLines.map((line, idx) => (
-                      <div key={idx} className={`preview-paper-line ${line === "" ? "is-blank" : ""}`}>
-                        {renderVisibleLine(line, showInvisibles, "原", idx === 0)}
-                      </div>
-                    ))}
+                  <div className="preview-paper-shell compact">
+                    <div className="preview-paper compact">
+                      {rawLines.map((line, idx) => (
+                        <div key={idx} className={`preview-paper-line ${line === "" ? "is-blank" : ""}`}>
+                          {renderVisibleLine(line, showInvisibles, "原", idx === 0)}
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 </div>
                 <div className="preview-compare-card after">
                   <div className="preview-compare-label">整理后（当前规则效果）</div>
-                  <div className="preview-paper compact">
-                    {formattedLines.map((line, idx) => (
-                      <div key={idx} className={`preview-paper-line ${line === "" ? "is-blank" : ""}`}>
-                        {renderVisibleLine(line, showInvisibles, eolLabel, idx === 0)}
-                      </div>
-                    ))}
+                  <div className="preview-paper-shell compact">
+                    <div className="preview-paper compact">
+                      {formattedLines.map((line, idx) => (
+                        <div key={idx} className={`preview-paper-line ${line === "" ? "is-blank" : ""}`}>
+                          {renderVisibleLine(line, showInvisibles, eolLabel, idx === 0)}
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -949,8 +972,22 @@ export const FormatPresetModal: React.FC<Props> = ({
               <span className="meta-chip">编码：{encodingLabel}</span>
               <span className="meta-chip">换行：{eolLabel}</span>
               {showInvisibles && (
-                <span className="meta-chip" title="可视化图例">
-                  图例：· 半角空格 · ⌷ 全角空格 · ↵ 空行
+                <span className="meta-chip meta-chip-legend" title="可视化图例">
+                  <span>图例：</span>
+                  <span className="legend-token">
+                    <span className="legend-dot" aria-hidden="true">·</span>
+                    <span>半角空格</span>
+                  </span>
+                  <span className="legend-sep" aria-hidden="true">/</span>
+                  <span className="legend-token">
+                    <span className="legend-full-box" aria-hidden="true" />
+                    <span>全角空格</span>
+                  </span>
+                  <span className="legend-sep" aria-hidden="true">/</span>
+                  <span className="legend-token">
+                    <CornerDownLeft size={10} strokeWidth={2.2} aria-hidden="true" />
+                    <span>空行</span>
+                  </span>
                 </span>
               )}
             </div>
