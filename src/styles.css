@@ -5904,9 +5904,9 @@ body.is-dragging-chapters * {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px 16px;
   flex-wrap: wrap;
-  padding: 10px 14px;
+  padding: 10px 16px;
   box-shadow: var(--shadow-xs);
   flex-shrink: 0;
   position: relative;
@@ -5917,9 +5917,13 @@ body.is-dragging-chapters * {
 .convert-toolbar-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   flex-wrap: wrap;
   min-width: 0;
+}
+
+.convert-toolbar-right {
+  gap: 10px;
 }
 
 .convert-preset-box {
@@ -5927,9 +5931,45 @@ body.is-dragging-chapters * {
   max-width: 100%;
 }
 
+.convert-toolbar .mselect-trigger {
+  height: 32px;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+}
+
+.convert-toolbar .btn-sm {
+  height: 32px;
+  border-radius: 8px;
+}
+
+.conv-refresh-btn {
+  width: 32px;
+  padding: 0;
+  color: var(--muted);
+}
+
+.conv-refresh-btn:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+.conv-check-option {
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--ink);
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.conv-check-option.is-subtle {
+  font-size: 12px;
+  color: var(--muted);
+}
+
 .convert-toolbar-divider {
   width: 1px;
-  height: 18px;
+  height: 16px;
   background: var(--border);
   flex-shrink: 0;
 }
@@ -6068,7 +6108,7 @@ body.is-dragging-chapters * {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 10px 16px 12px;
+  padding: 12px 16px 14px;
   overflow: hidden;
 }
 
@@ -6076,17 +6116,17 @@ body.is-dragging-chapters * {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 12px;
+  gap: 10px 16px;
   flex-wrap: wrap;
   flex-shrink: 0;
-  padding-bottom: 10px;
+  padding-bottom: 12px;
   border-bottom: 1px solid var(--border);
 }
 
 .conv-main-head-left {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
   flex: 1 1 260px;
   flex-wrap: nowrap;
@@ -6101,10 +6141,18 @@ body.is-dragging-chapters * {
   white-space: nowrap;
 }
 
+.conv-main-stat {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
 .conv-main-head-right {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   flex-shrink: 0;
   margin-left: auto;
 }

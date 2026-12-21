@@ -469,7 +469,7 @@ export const ConvertView: React.FC<Props> = ({
           </>
         }
       />
-      {/* 顶部单行工作台工具栏：方案 + 选项 + 白名单浮层 + 执行操作 */}
+      {/* 顶部单行工作台工具栏：方案 + 选项 + 白名单浮层 + 扫描状态与刷新 */}
       <div className="card convert-toolbar">
         <div className="convert-toolbar-left">
           <div className="convert-preset-box">
@@ -482,7 +482,9 @@ export const ConvertView: React.FC<Props> = ({
             />
           </div>
 
-          <label className="row" style={{ gap: 6, fontSize: 12.5, cursor: "pointer", whiteSpace: "nowrap" }}>
+          <span className="convert-toolbar-divider" aria-hidden="true" />
+
+          <label className="row conv-check-option">
             <input
               type="checkbox"
               checked={includeHeading}
@@ -494,7 +496,7 @@ export const ConvertView: React.FC<Props> = ({
           <div className="conv-popover-anchor" ref={whitelistAnchorRef}>
             <button
               type="button"
-              className={`btn btn-sm ${showWhitelist || preserveTerms.length > 0 ? "" : "btn-ghost"}`}
+              className={`btn btn-sm ${showWhitelist || preserveTerms.length > 0 ? "btn-accent-soft" : ""}`}
               style={{ gap: 5, fontSize: 12 }}
               onClick={() => (showWhitelist ? closeWhitelistPopover() : openWhitelistPopover())}
               aria-expanded={showWhitelist}
@@ -578,18 +580,6 @@ export const ConvertView: React.FC<Props> = ({
               </div>
             </div>
           </div>
-
-          <button
-            type="button"
-            className="btn btn-sm btn-ghost"
-            style={{ width: 28, padding: 0 }}
-            onClick={() => runPreview(targetPaths, options)}
-            disabled={loading}
-            title="重新扫描预览"
-            aria-label="重新扫描预览"
-          >
-            <RefreshCw size={13} className={loading ? "conv-spin" : ""} />
-          </button>
         </div>
 
         <div className="convert-toolbar-right">
@@ -605,6 +595,16 @@ export const ConvertView: React.FC<Props> = ({
                   : "当前无需转换"
                 : ""}
           </span>
+          <button
+            type="button"
+            className="btn btn-sm conv-refresh-btn"
+            onClick={() => runPreview(targetPaths, options)}
+            disabled={loading}
+            title="重新扫描预览"
+            aria-label="重新扫描预览"
+          >
+            <RefreshCw size={13} className={loading ? "conv-spin" : ""} />
+          </button>
         </div>
       </div>
 
@@ -613,20 +613,23 @@ export const ConvertView: React.FC<Props> = ({
         <div className="conv-main-head">
           <div className="conv-main-head-left">
             {isMultiFile && (
-              <button
-                type="button"
-                className="btn btn-sm conv-files-trigger"
-                onClick={() => setDrawerOpen(true)}
-                title="打开待转换文件列表，切换预览或勾选排除"
-              >
-                <Files size={13} />
-                <span>文件列表</span>
-                {preview && (
-                  <span className="conv-count-pill">
-                    {includedFiles.length}/{preview.files.length}
-                  </span>
-                )}
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="btn btn-sm conv-files-trigger"
+                  onClick={() => setDrawerOpen(true)}
+                  title="打开待转换文件列表，切换预览或勾选排除"
+                >
+                  <Files size={13} />
+                  <span>文件列表</span>
+                  {preview && (
+                    <span className="conv-count-pill">
+                      {includedFiles.length}/{preview.files.length}
+                    </span>
+                  )}
+                </button>
+                <span className="convert-toolbar-divider" aria-hidden="true" />
+              </>
             )}
             <strong
               className="conv-main-filename"
@@ -639,8 +642,8 @@ export const ConvertView: React.FC<Props> = ({
                   : "转换效果预览"}
             </strong>
             {activeFile && activeFile.changed_lines > 0 && (
-              <span className="badge badge-warn" style={{ flexShrink: 0 }}>
-                {activeFile.changed_lines.toLocaleString()} 行 / {activeFile.changed_chars.toLocaleString()} 字
+              <span className="conv-main-stat">
+                {activeFile.changed_lines.toLocaleString()} 行 · {activeFile.changed_chars.toLocaleString()} 字变动
               </span>
             )}
             {activeFile && excludedPaths.has(activeFile.path) && (
@@ -651,7 +654,7 @@ export const ConvertView: React.FC<Props> = ({
           </div>
 
           <div className="conv-main-head-right">
-            <label className="row" style={{ gap: 5, fontSize: 11.5, color: "var(--muted)", cursor: "pointer", whiteSpace: "nowrap" }}>
+            <label className="row conv-check-option is-subtle">
               <input
                 type="checkbox"
                 checked={highlightDiff}
@@ -659,6 +662,7 @@ export const ConvertView: React.FC<Props> = ({
               />
               <span>高亮变动</span>
             </label>
+            <span className="convert-toolbar-divider" aria-hidden="true" />
             <SegmentedControl
               size="sm"
               ariaLabel="对比预览模式"
