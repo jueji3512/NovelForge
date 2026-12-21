@@ -1423,7 +1423,7 @@ export default function App() {
                 {/* 主分栏：章节列表 + 单章透视面板 */}
                 <div className={`split-pane ${inspectorCollapsed ? "inspector-collapsed" : ""}`}>
                   <div className="card" style={{ display: "flex", flexDirection: "column", minHeight: 0 }}>
-                    <div className="row-between" style={{ gap: 8, flexWrap: "wrap" }}>
+                    <div className="row-between workbench-toolbar" style={{ gap: 8, flexWrap: "wrap" }}>
                       <div className="row" style={{ gap: 7, flexWrap: "wrap" }}>
                         <SegmentedControl
                           size="sm"

@@ -1530,6 +1530,7 @@ html, body, #root {
 }
 
 .badge-ok { background: var(--ok-bg); color: var(--ok); }
+.badge-info { background: var(--info-bg); color: var(--info); }
 .badge-warn { background: var(--warn-bg); color: var(--warn); }
 .badge-bad { background: var(--bad-bg); color: var(--bad); }
 .badge-muted { background: var(--surface-alt); color: var(--muted); }
@@ -1744,6 +1745,46 @@ th {
   gap: 3px;
   vertical-align: middle;
   line-height: 1;
+}
+
+.th-label-with-info .info-trigger-icon {
+  transform: translateY(0.75px);
+}
+
+/* 工作台表格工具栏：统一所有控件为 32px 等高与 8px 圆角 */
+.workbench-toolbar .segmented.segmented-sm {
+  height: 32px;
+  padding: 2px;
+  border-radius: 8px;
+  box-sizing: border-box;
+}
+
+.workbench-toolbar .segmented.segmented-sm .seg-btn {
+  height: 26px;
+  padding: 1px 10px 0;
+  font-size: 12px;
+  border-radius: 6px;
+}
+
+.workbench-toolbar .input {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  box-sizing: border-box;
+}
+
+.workbench-toolbar .mselect-trigger {
+  height: 32px;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  box-sizing: border-box;
+}
+
+.workbench-toolbar .btn-sm {
+  height: 32px;
+  border-radius: 8px;
 }
 
 .table-box th {
